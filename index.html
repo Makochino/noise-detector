@@ -4,81 +4,110 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NoiseDetector</title>
-<meta name="claude:search" content="NoiseDetector — детектор шума для комнаты на телефоне. Слушает микрофон, показывает уровень громкости в дБ и записывает в журнал время, когда громкий шум держится несколько секунд; подаёт звуковой сигнал. Минималистичный тёмный шумомер, работает в браузере.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;600;700&display=swap">
+<meta name="claude:search" content="NoiseDetector — детектор шума для комнаты на телефоне в стиле старого потёртого прибора: аналоговый стрелочный шумомер, янтарный светодиодный дисплей, бумажная лента журнала. Слушает микрофон и фиксирует громкий шум дольше нескольких секунд.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=VT323&display=swap">
 <style>
-:root{--bg:#eef0f4;--text:#161a23;--muted:#667085;--line:#d5d9e2;--accent:#0f766e;--bad:#c2261f;--on:#fff;--track:#dde1ea;color-scheme:light;
+:root{--panel:#3c3f2f;--face:#e7ddb9;--ink:#2a2317;--amber:#ffb23e;--red:#c1352a;--paper:#d9cfac;color-scheme:dark;
  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141d;--text:#e8ebf2;--muted:#8d96a8;--line:#252b38;--accent:#4fd1c1;--bad:#ff6b61;--on:#0a1a18;--track:#1d2330;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#10141d;--text:#e8ebf2;--muted:#8d96a8;--line:#252b38;--accent:#4fd1c1;--bad:#ff6b61;--on:#0a1a18;--track:#1d2330;color-scheme:dark}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.4 "Barlow Semi Condensed",system-ui,sans-serif}
-main{max-width:480px;margin:0 auto;padding:20px 20px 40px}
-header{display:flex;justify-content:space-between;align-items:baseline}
-h1{font-size:20px;font-weight:600;margin:0}
-h2{font-size:17px;font-weight:600;margin:0}
-#status{color:var(--muted)}
-section{padding:22px 0;border-bottom:1px solid var(--line)}
-section:last-child{border-bottom:0}
-.read{font-size:104px;line-height:1;font-weight:700;letter-spacing:-.02em;text-align:center;font-variant-numeric:tabular-nums}
-.read small{font-size:26px;font-weight:400;color:var(--muted);letter-spacing:0}
-.bar{position:relative;height:10px;margin:18px 0 26px;background:var(--track);border-radius:3px}
-#fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent);border-radius:3px;transition:width .08s linear}
-#mark{position:absolute;top:-7px;bottom:-7px;width:3px;background:var(--text);border-radius:1px}
-body.alert #fill{background:var(--bad)}
-button,select{font:inherit;color:inherit}
-#toggle{width:100%;padding:20px;border:0;border-radius:18px;background:var(--accent);color:var(--on);font-size:22px;font-weight:700}
-#toggle.on{background:var(--bad);color:#fff}
-.ghost{background:none;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
-.ghost:disabled{opacity:.4}
-label{display:block;margin-bottom:18px}
-label>span{display:flex;justify-content:space-between;margin-bottom:6px}
-label b{font-weight:600;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--accent)}
-select{width:100%;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
-.row{display:flex;justify-content:space-between;align-items:center}
-ul{list-style:none;margin:12px 0 0;padding:0;max-height:38vh;overflow:auto}
-li{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
-li span:last-child{color:var(--muted)}
-.empty{color:var(--muted);margin-top:12px}
+body{margin:0;background:#0f0e0b;color:#e7dfc0;font:16px/1.35 "Special Elite",ui-monospace,monospace}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;opacity:.35;mix-blend-mode:overlay;
+ background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+.unit{max-width:480px;margin:14px auto;padding:18px 16px 22px;border:3px solid #14130e;border-radius:14px;position:relative;
+ background:
+  radial-gradient(circle at 14px 14px,#a9a58c 0 3px,#0000 4px),radial-gradient(circle at calc(100% - 14px) 14px,#a9a58c 0 3px,#0000 4px),
+  radial-gradient(circle at 14px calc(100% - 14px),#a9a58c 0 3px,#0000 4px),radial-gradient(circle at calc(100% - 14px) calc(100% - 14px),#a9a58c 0 3px,#0000 4px),
+  radial-gradient(ellipse at 0 100%,#8a4b2466,#0000 40%),radial-gradient(ellipse at 100% 0,#8a4b2455,#0000 35%),
+  repeating-linear-gradient(97deg,#0000 0 7px,#0000000d 7px 8px),var(--panel);
+ box-shadow:inset 0 0 0 2px #5c5f47,inset 0 0 50px #000a,0 10px 30px #000c}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{margin:0;font-size:19px;font-weight:400;letter-spacing:.14em;color:#d8cfa8}
+.plate{border:1px solid #9c9676;padding:1px 7px;font-size:12px;color:#9c9676;transform:rotate(-2deg)}
+.meter{position:relative;border:7px solid #0e0d0a;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 2px #000a,0 0 0 2px #5c5f47;
+ background:radial-gradient(circle at 18% 28%,#8a5a2a66,#0000 34%),radial-gradient(circle at 88% 78%,#6b4a2366,#0000 30%),radial-gradient(ellipse at 50% 120%,#fff6,#0000 60%),var(--face)}
+.meter svg{display:block;width:100%;height:auto}
+.glare{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#fff5 0,#fff0 32%),repeating-linear-gradient(8deg,#0000 0 40px,#0000001a 41px,#0000 42px);box-shadow:inset 0 0 24px #0009}
+.row{display:flex;gap:12px;align-items:stretch;margin:14px 0 6px}
+.led{flex:1;background:#120d06;border:3px solid #0a0905;border-radius:6px;padding:4px 12px;box-shadow:inset 0 0 14px #000;
+ font:400 64px/1 VT323,monospace;color:var(--amber);text-shadow:0 0 10px #ff9a1f99;text-align:right}
+.led small{font-size:28px;opacity:.8}
+#lamp{width:54px;border-radius:50%;align-self:center;height:54px;border:4px solid #14130e;background:radial-gradient(circle at 35% 30%,#7a2a22,#2a0f0c 70%);box-shadow:inset 0 0 8px #000}
+body.alert #lamp{background:radial-gradient(circle at 35% 30%,#ffb0a0,#e0321f 55%);box-shadow:0 0 26px 6px #ff3b2a99,inset 0 0 8px #0006}
+body.alert .meter{box-shadow:inset 0 0 0 2px #000a,0 0 0 2px #5c5f47,0 0 22px #ff3b2a88}
+#status{font-size:13px;color:#a8a283;margin:0 0 14px;letter-spacing:.06em}
+.btn{font:inherit;color:#eee5c4;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:12px 14px;border:2px solid #14130e;border-radius:6px;
+ background:linear-gradient(#63664d,#3d402f);box-shadow:inset 0 1px 0 #fff3,0 3px 0 #0b0a07}
+.btn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #fff3,0 1px 0 #0b0a07}
+.btn:disabled{opacity:.4}
+.big{width:100%;font-size:24px;padding:18px;background:linear-gradient(#a84b24,#6d2b12)}
+.big.on{background:linear-gradient(#b8352b,#781a14)}
+fieldset{border:1px solid #6b6e55;border-radius:4px;margin:18px 0 0;padding:14px 12px 6px}
+legend{padding:0 8px;color:#b9b28d;font-size:13px;letter-spacing:.1em}
+.ctl{margin-bottom:14px}
+.ctl>span{display:flex;justify-content:space-between;margin-bottom:6px}
+.ctl b{font-weight:400;color:var(--amber)}
+.step{display:flex;gap:8px;align-items:center}
+.step .btn{width:52px;font-size:22px;padding:8px 0}
+.num{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;background:#120d06;border:3px solid #0a0905;border-radius:6px;padding:0 10px;font:400 40px/1.2 VT323,monospace;color:var(--amber)}
+.num input{width:2.2em;background:none;border:0;color:inherit;font:inherit;text-align:center;outline:0}
+.num small{font-size:22px;opacity:.8}
+input[type=range]{width:100%;accent-color:#c8862f;margin-top:10px}
+select{width:100%;padding:10px;font:inherit;color:#eee5c4;background:#23251b;border:2px solid #14130e;border-radius:6px}
+.tape{margin-top:18px;background:var(--paper);color:var(--ink);border-radius:3px;padding:12px 14px;box-shadow:inset 0 0 22px #6b4a2388,0 2px 0 #0008;
+ background-image:radial-gradient(circle at 90% 10%,#8a5a2a44,#0000 30%),repeating-linear-gradient(0deg,#0000 0 23px,#2a23170f 24px)}
+.tape .head{display:flex;justify-content:space-between;align-items:center}
+.tape h2{margin:0;font-size:16px;font-weight:400;letter-spacing:.08em}
+.tape .btn{padding:6px 10px;font-size:12px;background:linear-gradient(#8e8769,#6f6a50);color:#1d1a10}
+ul{list-style:none;margin:8px 0 0;padding:0;max-height:34vh;overflow:auto}
+li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashed #2a231766}
+.empty{border:0;color:#6b5f44}
 </style>
 </head>
 <body>
-<main>
-<header><h1>NoiseDetector</h1><span id="status">Остановлен</span></header>
+<main class="unit">
+  <header><h1>NOISE DETECTOR</h1><span class="plate">ND-22</span></header>
 
-<section>
-  <div class="read"><span id="db">—</span> <small>дБ</small></div>
-  <div class="bar"><div id="fill"></div><div id="mark"></div></div>
-  <button id="toggle">Старт</button>
-</section>
+  <div class="meter">
+    <svg viewBox="0 0 320 190" aria-label="Стрелочный шумомер">
+      <g fill="none" stroke-linecap="butt"><path id="base" stroke="#2a2317" stroke-width="2"/><path id="zone" stroke="#b3261e" stroke-width="7"/></g>
+      <g id="ticks" font-family="Special Elite,monospace" font-size="11" fill="#2a2317" text-anchor="middle"></g>
+      <text x="160" y="132" text-anchor="middle" font-family="Special Elite,monospace" font-size="10" letter-spacing="3" fill="#2a2317" opacity=".75">ДЕЦИБЕЛЫ · ОТНОСИТ.</text>
+      <g id="needle"><line x1="160" y1="182" x2="160" y2="52" stroke="#b3261e" stroke-width="2"/></g>
+      <path d="M112 190 Q160 140 208 190Z" fill="#1a1813"/>
+    </svg>
+    <div class="glare"></div>
+  </div>
 
-<section>
-  <label><span>Порог <b><i id="thrV"></i> дБ</b></span><input id="thr" type="range" min="-70" max="0" step="1"></label>
-  <label><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></label>
-  <label><span>Сигнал</span>
-    <select id="snd"><option value="beep">Бип</option><option value="siren">Сирена</option><option value="low">Низкий</option></select></label>
-  <button id="calib" class="ghost" disabled>Подобрать порог по фону (5 с)</button>
-</section>
+  <div class="row"><div class="led"><span id="db">--</span><small> дБ</small></div><div id="lamp"></div></div>
+  <p id="status">СТАТУС: ОСТАНОВЛЕН</p>
+  <button id="toggle" class="btn big">Пуск</button>
 
-<section>
-  <div class="row"><h2>Нарушения: <span id="cnt">0</span></h2><button id="clear" class="ghost">Очистить</button></div>
-  <ul id="log"></ul>
-</section>
+  <fieldset>
+    <legend>НАСТРОЙКИ</legend>
+    <div class="ctl"><span>Порог срабатывания <b>дБ</b></span>
+      <div class="step"><button id="thrMinus" class="btn" aria-label="Порог ниже">−</button>
+        <div class="num">−<input id="thrIn" type="number" min="0" max="90" step="1" inputmode="numeric"><small>дБ</small></div>
+        <button id="thrPlus" class="btn" aria-label="Порог выше">+</button></div>
+      <input id="thr" type="range" min="-90" max="0" step="1"></div>
+    <div class="ctl"><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></div>
+    <div class="ctl"><span>Сигнал</span>
+      <select id="snd"><option value="beep">Бип</option><option value="siren">Сирена</option><option value="low">Низкий</option></select></div>
+    <div class="ctl"><button id="calib" class="btn" disabled>Подобрать порог по фону (5 с)</button></div>
+  </fieldset>
+
+  <div class="tape">
+    <div class="head"><h2>ЖУРНАЛ · <span id="cnt">0</span></h2><button id="clear" class="btn">Стереть</button></div>
+    <ul id="log"></ul>
+  </div>
 </main>
 
 <script>
 "use strict";
-/* ===== config: постоянные значения ===== */
-const BLOCK_MS = 100;          // как часто измеряем уровень
-const RATIO = 0.7;             // доля «громких» блоков в окне, чтобы считать шумом
-const COOLDOWN_MS = 10000;     // пауза после срабатывания
-const DB_MIN = -80;            // левый край шкалы
+/* ===== config ===== */
+const BLOCK_MS = 100, RATIO = 0.7, COOLDOWN_MS = 10000, DB_MIN = -80;
 const SOUNDS = { beep:{f:880,type:"sine",n:3}, siren:{f:660,type:"sawtooth",n:2}, low:{f:330,type:"square",n:2} };
 
-/* ===== store: сохранение в браузере ===== */
+/* ===== store ===== */
 const store = {
   load(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
   save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
@@ -86,11 +115,10 @@ const store = {
 const settings = Object.assign({ threshold:-25, windowSec:3, sound:"beep" }, store.load("nd:settings", {}));
 let log = store.load("nd:log", []);
 
-/* ===== mic: захват микрофона (аналог audio.py) ===== */
+/* ===== mic ===== */
 const mic = {
   ctx:null, stream:null, analyser:null, buf:null,
   async start(){
-    // выключаем автообработку, иначе браузер выравнивает громкость и пороги «плывут»
     this.stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     const src = this.ctx.createMediaStreamSource(this.stream);
@@ -107,14 +135,14 @@ const mic = {
   }
 };
 
-/* ===== level: блок → дБ (аналог level.py) ===== */
+/* ===== level ===== */
 function soundLevel(buf){
   let s = 0;
   for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
   return 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-10);
 }
 
-/* ===== detector: шум дольше N секунд (аналог detector.py) ===== */
+/* ===== detector ===== */
 const detector = {
   win:[], last:0,
   reset(){ this.win = []; },
@@ -131,7 +159,7 @@ const detector = {
   }
 };
 
-/* ===== calibrator: порог по фону ===== */
+/* ===== calibrator ===== */
 const calibrator = {
   data:null, end:0,
   start(){ this.data = []; this.end = Date.now() + 5000; },
@@ -141,12 +169,11 @@ const calibrator = {
     if (now < this.end) return { left: Math.ceil((this.end - now) / 1000) };
     const s = this.data.slice().sort((a, b) => a - b);
     this.data = null;
-    const p95 = s[Math.floor(s.length * 0.95)];
-    return { threshold: Math.max(-70, Math.min(-5, Math.round(p95 + 15))) };
+    return { threshold: Math.round(s[Math.floor(s.length * 0.95)] + 15) };
   }
 };
 
-/* ===== alerts: сигнал и вибрация (аналог handlers/alert.py) ===== */
+/* ===== alerts ===== */
 const alerts = {
   ctx:null,
   prime(){ if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === "suspended") this.ctx.resume(); },
@@ -165,36 +192,61 @@ const alerts = {
   }
 };
 
-/* ===== screen: экран не гаснет, пока работает ===== */
+/* ===== screen ===== */
 const screen = {
   lock:null,
   async on(){ try { this.lock = await navigator.wakeLock.request("screen"); } catch(e){} },
   off(){ if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
 };
 
-/* ===== ui: всё, что видно на экране ===== */
+/* ===== meter: аналоговая шкала со стрелкой ===== */
 const $ = id => document.getElementById(id);
-const pct = db => Math.max(0, Math.min(100, (db - DB_MIN) / -DB_MIN * 100));
+const clampDb = db => Math.max(DB_MIN, Math.min(0, db));
+const ang = db => -55 + (clampDb(db) - DB_MIN) / -DB_MIN * 110;             // угол стрелки, градусы
+const pt = (a, r) => { const t = a * Math.PI / 180; return [160 + r * Math.sin(t), 175 - r * Math.cos(t)]; };
+const arc = (a0, a1, r) => { const p = pt(a0, r), q = pt(a1, r); return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1) + "A" + r + " " + r + " 0 0 1 " + q[0].toFixed(1) + " " + q[1].toFixed(1); };
+
+const meter = {
+  cur: ang(DB_MIN), target: ang(DB_MIN),
+  build(){
+    $("base").setAttribute("d", arc(-55, 55, 128));
+    let s = "";
+    for (let d = DB_MIN; d <= 0; d += 5) {
+      const major = d % 20 === 0, a = ang(d), p = pt(a, major ? 110 : 117), q = pt(a, 126);
+      s += '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '" stroke="#2a2317" stroke-width="' + (major ? 2 : 1) + '"/>';
+      if (major) { const l = pt(a, 97); s += '<text x="' + l[0] + '" y="' + (l[1] + 4) + '">' + d + "</text>"; }
+    }
+    $("ticks").innerHTML = s;
+  },
+  zone(){ $("zone").setAttribute("d", arc(ang(settings.threshold), 55, 128)); },
+  set(db){ this.target = ang(db); },
+  loop(){                                                                    // инерция стрелки, как у настоящего прибора
+    this.cur += (this.target - this.cur) * 0.2;
+    $("needle").setAttribute("transform", "rotate(" + this.cur.toFixed(2) + " 160 175)");
+    requestAnimationFrame(() => this.loop());
+  }
+};
+
+/* ===== ui ===== */
 const ui = {
-  level(db){ $("db").textContent = Math.round(db); $("fill").style.width = pct(db) + "%"; },
-  mark(){ $("mark").style.left = "calc(" + pct(settings.threshold) + "% - 1px)"; },
+  level(db){ $("db").textContent = Math.round(db); meter.set(db); },
   settings(){
-    $("thr").value = settings.threshold; $("thrV").textContent = settings.threshold;
-    $("win").value = settings.windowSec; $("winV").textContent = settings.windowSec;
-    $("snd").value = settings.sound; this.mark();
+    $("thr").value = settings.threshold; $("thrIn").value = -settings.threshold;
+    $("winV").textContent = settings.windowSec; $("win").value = settings.windowSec;
+    $("snd").value = settings.sound; meter.zone();
   },
   running(on, text){
-    $("toggle").textContent = on ? "Стоп" : "Старт";
+    $("toggle").textContent = on ? "Стоп" : "Пуск";
     $("toggle").classList.toggle("on", on);
-    $("status").textContent = text || (on ? "Слушаю" : "Остановлен");
+    $("status").textContent = "СТАТУС: " + (text || (on ? "СЛУШАЮ" : "ОСТАНОВЛЕН"));
     $("calib").disabled = !on;
-    if (!on) { $("db").textContent = "—"; $("fill").style.width = "0"; }
+    if (!on) { $("db").textContent = "--"; meter.set(DB_MIN); }
   },
   flash(){ document.body.classList.add("alert"); setTimeout(() => document.body.classList.remove("alert"), 2500); },
   log(){
     const ul = $("log"); ul.textContent = "";
     $("cnt").textContent = log.length;
-    if (!log.length) { const p = document.createElement("li"); p.className = "empty"; p.style.border = "0"; p.textContent = "Пока тихо"; ul.appendChild(p); return; }
+    if (!log.length) { const p = document.createElement("li"); p.className = "empty"; p.textContent = "Пока тихо."; ul.appendChild(p); return; }
     log.slice().reverse().forEach(e => {
       const d = new Date(e.t), li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
       a.textContent = d.toLocaleDateString("ru-RU", { day:"2-digit", month:"2-digit" }) + "  " + d.toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
@@ -204,8 +256,13 @@ const ui = {
   }
 };
 
-/* ===== main: сборка конвейера ===== */
+/* ===== main ===== */
 let timer = null;
+
+function setThreshold(v){
+  settings.threshold = Math.max(-90, Math.min(0, Math.round(v)));
+  store.save("nd:settings", settings); ui.settings();
+}
 
 function tick(){
   const now = Date.now(), db = soundLevel(mic.read());
@@ -213,8 +270,7 @@ function tick(){
   if (calibrator.active()) {
     const r = calibrator.feed(db, now);
     if (r.left) { $("calib").textContent = "Тишина… " + r.left + " с"; return; }
-    settings.threshold = r.threshold; store.save("nd:settings", settings);
-    ui.settings(); detector.reset(); $("calib").textContent = "Подобрать порог по фону (5 с)";
+    setThreshold(r.threshold); detector.reset(); $("calib").textContent = "Подобрать порог по фону (5 с)";
     return;
   }
   const ev = detector.update(db, now);
@@ -223,7 +279,7 @@ function tick(){
 
 async function start(){
   try { await mic.start(); }
-  catch(e){ ui.running(false, "Нет доступа к микрофону: разреши его в настройках сайта"); return; }
+  catch(e){ ui.running(false, "НЕТ ДОСТУПА К МИКРОФОНУ"); return; }
   alerts.prime(); detector.reset(); screen.on();
   timer = setInterval(tick, BLOCK_MS); ui.running(true);
 }
@@ -236,12 +292,15 @@ function stop(){
 $("toggle").onclick = () => timer ? stop() : start();
 $("calib").onclick = () => calibrator.start();
 $("clear").onclick = () => { log = []; store.save("nd:log", log); ui.log(); };
-$("thr").oninput = e => { settings.threshold = +e.target.value; store.save("nd:settings", settings); ui.settings(); };
+$("thr").oninput = e => setThreshold(+e.target.value);
+$("thrIn").onchange = e => { if (e.target.value !== "") setThreshold(-Math.abs(+e.target.value)); else ui.settings(); };
+$("thrMinus").onclick = () => setThreshold(settings.threshold - 1);   // порог тише: −25 → −26
+$("thrPlus").onclick = () => setThreshold(settings.threshold + 1);    // порог громче: −25 → −24
 $("win").oninput = e => { settings.windowSec = +e.target.value; store.save("nd:settings", settings); detector.reset(); ui.settings(); };
 $("snd").onchange = e => { settings.sound = e.target.value; store.save("nd:settings", settings); alerts.play(); };
 document.addEventListener("visibilitychange", () => { if (timer && document.visibilityState === "visible") screen.on(); });
 
-ui.settings(); ui.log();
+meter.build(); ui.settings(); ui.log(); meter.loop();
 </script>
 </body>
 </html>
