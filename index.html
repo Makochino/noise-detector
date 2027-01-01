@@ -61,25 +61,54 @@ select{width:100%;padding:10px;font:inherit;color:#eee5c4;background:#23251b;bor
 ul{list-style:none;margin:8px 0 0;padding:0;max-height:34vh;overflow:auto}
 li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashed #2a231766}
 .empty{border:0;color:#6b5f44}
+.view[hidden]{display:none}
+.wheelbox{position:relative;margin:6px 10px 0}
+#wheelRot{transition:transform 10s cubic-bezier(.12,.62,.08,1)}
+#wheel{display:block;width:100%;height:auto;filter:drop-shadow(0 6px 10px #000c)}
+.pointer{position:absolute;left:50%;top:-8px;width:0;height:0;margin-left:-16px;border:16px solid transparent;border-top:32px solid #efe6cf;z-index:2;filter:drop-shadow(0 2px 0 #000)}
+#verdict{margin:14px 0 6px;text-align:center;font-size:18px;letter-spacing:.06em;color:var(--amber)}
+.btns{display:flex;gap:10px;margin-bottom:6px}
+.btns .btn{flex:1;padding:12px 6px}
+summary{cursor:pointer;color:#d8cfa8}
+#pList{list-style:none;margin:10px 0;padding:0}
+#pList li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #6b6e55}
+#pList .btn{padding:4px 10px}
+.txt{flex:1;min-width:0;padding:10px;font:inherit;color:#eee5c4;background:#23251b;border:2px solid #14130e;border-radius:6px}
+#log .btn{padding:3px 9px;font-size:12px}
+#log li span:first-child{flex:1}
 </style>
 </head>
 <body>
 <main class="unit">
   <header><h1>NOISE DETECTOR</h1><span class="plate">ND-22</span></header>
 
-  <div class="meter">
-    <svg viewBox="0 0 320 190" aria-label="Стрелочный шумомер">
-      <g fill="none" stroke-linecap="butt"><path id="base" stroke="#2a2317" stroke-width="2"/><path id="zone" stroke="#b3261e" stroke-width="7"/></g>
-      <g id="ticks" font-family="Special Elite,monospace" font-size="11" fill="#2a2317" text-anchor="middle"></g>
-      <text x="160" y="132" text-anchor="middle" font-family="Special Elite,monospace" font-size="10" letter-spacing="3" fill="#2a2317" opacity=".75">ДЕЦИБЕЛЫ · ОТНОСИТ.</text>
-      <g id="needle"><line x1="160" y1="182" x2="160" y2="52" stroke="#b3261e" stroke-width="2"/></g>
-      <path d="M112 190 Q160 140 208 190Z" fill="#1a1813"/>
-    </svg>
-    <div class="glare"></div>
+  <!-- ВИД 1: циферблат -->
+  <div id="meterView" class="view">
+    <div class="meter">
+      <svg viewBox="0 0 320 190" aria-label="Стрелочный шумомер">
+        <g fill="none"><path id="base" stroke="#2a2317" stroke-width="2"/><path id="zone" stroke="#b3261e" stroke-width="7"/></g>
+        <g id="ticks" font-family="Special Elite,monospace" font-size="11" fill="#2a2317" text-anchor="middle"></g>
+        <text x="160" y="132" text-anchor="middle" font-family="Special Elite,monospace" font-size="10" letter-spacing="3" fill="#2a2317" opacity=".75">ДЕЦИБЕЛЫ · ОТНОСИТ.</text>
+        <g id="needle"><line x1="160" y1="182" x2="160" y2="52" stroke="#b3261e" stroke-width="2"/></g>
+        <path d="M112 190 Q160 140 208 190Z" fill="#1a1813"/>
+      </svg>
+      <div class="glare"></div>
+    </div>
+    <div class="row"><div class="led"><span id="db">--</span><small> дБ</small></div><div id="lamp"></div></div>
+    <p id="status">СТАТУС: ОСТАНОВЛЕН</p>
   </div>
 
-  <div class="row"><div class="led"><span id="db">--</span><small> дБ</small></div><div id="lamp"></div></div>
-  <p id="status">СТАТУС: ОСТАНОВЛЕН</p>
+  <!-- ВИД 2: колесо наказаний (вместо циферблата после превышения) -->
+  <div id="wheelView" class="view" hidden>
+    <div class="wheelbox"><i class="pointer"></i><div id="wheelRot"><svg id="wheel" viewBox="0 0 400 400"></svg></div></div>
+    <p id="verdict">ЛИМИТ ПРЕВЫШЕН</p>
+    <div class="btns">
+      <button id="spin" class="btn">Крутить</button>
+      <button id="playClip" class="btn" disabled>▶ Запись</button>
+      <button id="resume" class="btn" disabled>Дальше</button>
+    </div>
+  </div>
+
   <button id="toggle" class="btn big">Пуск</button>
 
   <fieldset>
@@ -90,9 +119,11 @@ li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashe
         <button id="thrPlus" class="btn" aria-label="Порог выше">+</button></div>
       <input id="thr" type="range" min="-90" max="0" step="1"></div>
     <div class="ctl"><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></div>
-    <div class="ctl"><span>Сигнал</span>
-      <select id="snd"><option value="beep">Бип</option><option value="siren">Сирена</option><option value="low">Низкий</option></select></div>
     <div class="ctl"><button id="calib" class="btn" disabled>Подобрать порог по фону (5 с)</button></div>
+    <details class="ctl"><summary>Наказания для колеса · <span id="pCnt"></span></summary>
+      <ul id="pList"></ul>
+      <div class="step"><input id="pIn" class="txt" maxlength="40" placeholder="Новое наказание"><button id="pAdd" class="btn">Добавить</button></div>
+    </details>
   </fieldset>
 
   <div class="tape">
@@ -103,23 +134,97 @@ li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashe
 
 <script>
 "use strict";
-/* ===== config ===== */
-const BLOCK_MS = 100, RATIO = 0.7, COOLDOWN_MS = 10000, DB_MIN = -80;
-const SOUNDS = { beep:{f:880,type:"sine",n:3}, siren:{f:660,type:"sawtooth",n:2}, low:{f:330,type:"square",n:2} };
+/* ==========================================================================
+   NoiseDetector. Конвейер модулей (каждый отвечает за одно дело):
 
-/* ===== store ===== */
+   CONFIG → STORE → SFX → MIC → LEVEL → DETECTOR → CALIBRATOR → RECORDER
+          → METER → WHEEL → PUNISH → LOG → UI → APP (сборка и сценарий)
+
+   Сценарий: слушаем → шум дольше N секунд → запись останавливается, играет
+   звук лимита → вместо циферблата колесо → наказание → «Дальше».
+   ========================================================================== */
+
+/* ===== CONFIG: все настраиваемые числа и пути в одном месте ===== */
+const CFG = {
+  blockMs: 100,            // как часто измеряем уровень
+  ratio: 0.7,              // доля громких измерений в окне, чтобы считать шумом
+  cooldownMs: 10000,       // пауза после срабатывания
+  dbMin: -80,              // левый край шкалы
+  spinMs: 10000,           // длительность вращения колеса (в CSS тоже 10s)
+  recSegMs: 6000,          // длина одного кусочка записи; в запись попадает ~6–12 с до конца шума
+  recBps: 24000,           // битрейт записи: мало данных, телефон не нагружается
+  assets: { limit: "assets/limit.mp3", wheel: "assets/wheel.mp3" },
+  punishments: ["Помыть посуду", "Вынести мусор", "Купить всем чай", "20 приседаний", "Час тишины", "Приготовить ужин"]
+};
+
+/* ===== STORE: сохранение настроек и журнала в браузере ===== */
 const store = {
   load(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
   save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
-const settings = Object.assign({ threshold:-25, windowSec:3, sound:"beep" }, store.load("nd:settings", {}));
-let log = store.load("nd:log", []);
+const settings = Object.assign({ threshold: -25, windowSec: 3, punishments: CFG.punishments.slice() }, store.load("nd:settings", {}));
+let log = store.load("nd:log", []);        // записи: { id, t, db, punish }
+const clips = new Map();                   // id → [Blob, ...]; голос хранится только до перезагрузки страницы
+const saveSettings = () => store.save("nd:settings", settings);
+const saveLog = () => store.save("nd:log", log);
 
-/* ===== mic ===== */
+/* ===== Вспомогательные функции ===== */
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+/* ===== SFX: звуки прибора. Щелчки кнопок синтезируем, звук лимита и колеса берём из assets ===== */
+const sfx = {
+  ctx: null, buffers: {}, playing: null, noise: null,
+  prime(){
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    return this.ctx;
+  },
+  async load(name, url){
+    try {
+      const data = await (await fetch(url)).arrayBuffer();
+      this.buffers[name] = await this.prime().decodeAudioData(data);
+    } catch(e){ /* нет файла: сработает запасной сигнал */ }
+  },
+  play(name){                                   // возвращает true, если звук сыгран
+    const b = this.buffers[name]; if (!b) return false;
+    this.stop();
+    const c = this.prime(), s = c.createBufferSource();
+    s.buffer = b; s.connect(c.destination); s.start(); this.playing = s;
+    return true;
+  },
+  stop(){ if (this.playing) { try { this.playing.stop(); } catch(e){} this.playing = null; } },
+  click(){                                      // механический щелчок: короткий шум + низкий стук
+    const c = this.prime(), t = c.currentTime;
+    if (!this.noise) {
+      this.noise = c.createBuffer(1, c.sampleRate * 0.05, c.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    }
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.noise; f.type = "bandpass"; f.frequency.value = 1800; g.gain.value = 0.7;
+    n.connect(f); f.connect(g); g.connect(c.destination); n.start(t);
+    const o = c.createOscillator(), og = c.createGain();
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.06);
+    og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    o.connect(og); og.connect(c.destination); o.start(t); o.stop(t + 0.08);
+  },
+  beep(){                                       // запасной сигнал, если mp3 не загрузился
+    const c = this.prime(), t = c.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "square"; o.frequency.value = 440;
+      g.gain.setValueAtTime(0.2, t + i * 0.3); g.gain.setValueAtTime(0, t + i * 0.3 + 0.2);
+      o.connect(g); g.connect(c.destination); o.start(t + i * 0.3); o.stop(t + i * 0.3 + 0.22);
+    }
+  }
+};
+
+/* ===== MIC: захват микрофона без автообработки (иначе браузер выравнивает громкость) ===== */
 const mic = {
-  ctx:null, stream:null, analyser:null, buf:null,
+  ctx: null, stream: null, analyser: null, buf: null,
   async start(){
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.analyser = this.ctx.createAnalyser();
@@ -135,33 +240,33 @@ const mic = {
   }
 };
 
-/* ===== level ===== */
+/* ===== LEVEL: блок звука → громкость в дБ (RMS) ===== */
 function soundLevel(buf){
   let s = 0;
   for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
   return 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-10);
 }
 
-/* ===== detector ===== */
+/* ===== DETECTOR: «шум дольше N секунд»: доля громких блоков в скользящем окне ===== */
 const detector = {
-  win:[], last:0,
+  win: [], last: 0,
   reset(){ this.win = []; },
   update(db, now){
-    const n = Math.round(settings.windowSec * 1000 / BLOCK_MS);
+    const n = Math.round(settings.windowSec * 1000 / CFG.blockMs);
     this.win.push(db);
     while (this.win.length > n) this.win.shift();
-    if (this.win.length < n || now - this.last < COOLDOWN_MS) return null;
+    if (this.win.length < n || now - this.last < CFG.cooldownMs) return null;
     const loud = this.win.filter(v => v > settings.threshold).length;
-    if (loud / n < RATIO) return null;
+    if (loud / n < CFG.ratio) return null;
     const avg = this.win.reduce((a, b) => a + b, 0) / n;
     this.last = now; this.win = [];
     return { t: now, db: Math.round(avg) };
   }
 };
 
-/* ===== calibrator ===== */
+/* ===== CALIBRATOR: порог = фон (95-й процентиль за 5 с) + 15 дБ ===== */
 const calibrator = {
-  data:null, end:0,
+  data: null, end: 0,
   start(){ this.data = []; this.end = Date.now() + 5000; },
   active(){ return this.data !== null; },
   feed(db, now){
@@ -173,45 +278,59 @@ const calibrator = {
   }
 };
 
-/* ===== alerts ===== */
-const alerts = {
-  ctx:null,
-  prime(){ if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === "suspended") this.ctx.resume(); },
-  play(){
-    this.prime();
-    const c = SOUNDS[settings.sound], t0 = this.ctx.currentTime;
-    for (let i = 0; i < c.n; i++) {
-      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-      o.type = c.type; o.frequency.value = c.f;
-      g.gain.setValueAtTime(0.25, t0 + i * 0.3);
-      g.gain.setValueAtTime(0, t0 + i * 0.3 + 0.2);
-      o.connect(g); g.connect(this.ctx.destination);
-      o.start(t0 + i * 0.3); o.stop(t0 + i * 0.3 + 0.22);
-    }
-    if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+/* ===== RECORDER: лёгкая запись. Пишем кусочками по recSegMs и держим только предыдущий + текущий,
+   поэтому в момент срабатывания у нас есть звук и ДО, и ПОСЛЕ начала шума ===== */
+const recorder = {
+  stream: null, rec: null, prev: null, timer: null, mode: "halt", resolve: null,
+  supported(){ return !!window.MediaRecorder; },
+  start(stream){ this.stream = stream; this.prev = null; this._begin(); },
+  _begin(){
+    const chunks = [];
+    const r = new MediaRecorder(this.stream, { audioBitsPerSecond: CFG.recBps });
+    r.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    r.onstop = () => this._finish(new Blob(chunks, { type: r.mimeType }));
+    r.start(); this.rec = r; this.mode = "run";
+    this.timer = setTimeout(() => { this.mode = "rotate"; r.stop(); }, CFG.recSegMs);
+  },
+  _finish(blob){
+    if (this.mode === "capture") { const out = [this.prev, blob].filter(Boolean); this.mode = "halt"; this.resolve(out); }
+    else if (this.mode === "rotate") { this.prev = blob; this._begin(); }
+  },
+  capture(){                                     // остановить запись и отдать [до, после]
+    if (!this.supported() || !this.rec) return Promise.resolve([]);
+    clearTimeout(this.timer);
+    return new Promise(res => { this.resolve = res; this.mode = "capture"; this.rec.stop(); });
+  },
+  stop(){
+    clearTimeout(this.timer); this.mode = "halt"; this.prev = null;
+    if (this.rec && this.rec.state !== "inactive") this.rec.stop();
   }
 };
+function playClips(list){                        // проигрывает куски записи по очереди
+  let i = 0;
+  const next = () => { if (i < list.length) { const a = new Audio(URL.createObjectURL(list[i++])); a.onended = next; a.play().catch(() => {}); } };
+  next();
+}
 
-/* ===== screen ===== */
-const screen = {
-  lock:null,
+/* ===== WAKE: экран не гаснет, пока идёт прослушивание ===== */
+const wake = {
+  lock: null,
   async on(){ try { this.lock = await navigator.wakeLock.request("screen"); } catch(e){} },
   off(){ if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
 };
 
-/* ===== meter: аналоговая шкала со стрелкой ===== */
-const $ = id => document.getElementById(id);
-const clampDb = db => Math.max(DB_MIN, Math.min(0, db));
-const ang = db => -55 + (clampDb(db) - DB_MIN) / -DB_MIN * 110;             // угол стрелки, градусы
-const pt = (a, r) => { const t = a * Math.PI / 180; return [160 + r * Math.sin(t), 175 - r * Math.cos(t)]; };
+/* ===== METER: стрелочный циферблат с инерцией ===== */
+const clampDb = db => Math.max(CFG.dbMin, Math.min(0, db));
+const ang = db => -55 + (clampDb(db) - CFG.dbMin) / -CFG.dbMin * 110;        // угол стрелки, градусы
+const pt = (a, r, cx = 160, cy = 175) => { const t = a * Math.PI / 180; return [cx + r * Math.sin(t), cy - r * Math.cos(t)]; };
 const arc = (a0, a1, r) => { const p = pt(a0, r), q = pt(a1, r); return "M" + p[0].toFixed(1) + " " + p[1].toFixed(1) + "A" + r + " " + r + " 0 0 1 " + q[0].toFixed(1) + " " + q[1].toFixed(1); };
 
 const meter = {
-  cur: ang(DB_MIN), target: ang(DB_MIN),
+  cur: ang(CFG.dbMin), target: ang(CFG.dbMin),
   build(){
     $("base").setAttribute("d", arc(-55, 55, 128));
     let s = "";
-    for (let d = DB_MIN; d <= 0; d += 5) {
+    for (let d = CFG.dbMin; d <= 0; d += 5) {
       const major = d % 20 === 0, a = ang(d), p = pt(a, major ? 110 : 117), q = pt(a, 126);
       s += '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '" stroke="#2a2317" stroke-width="' + (major ? 2 : 1) + '"/>';
       if (major) { const l = pt(a, 97); s += '<text x="' + l[0] + '" y="' + (l[1] + 4) + '">' + d + "</text>"; }
@@ -220,51 +339,102 @@ const meter = {
   },
   zone(){ $("zone").setAttribute("d", arc(ang(settings.threshold), 55, 128)); },
   set(db){ this.target = ang(db); },
-  loop(){                                                                    // инерция стрелки, как у настоящего прибора
+  loop(){
     this.cur += (this.target - this.cur) * 0.2;
     $("needle").setAttribute("transform", "rotate(" + this.cur.toFixed(2) + " 160 175)");
     requestAnimationFrame(() => this.loop());
   }
 };
 
-/* ===== ui ===== */
+/* ===== WHEEL: колесо в стиле логотипа Umbrella (белый + оранжевый) ===== */
+const wheel = {
+  COLORS: ["#e8761e", "#efe6cf", "#b9541a"],     // оранжевый, белый, запасной для нечётного числа секторов
+  build(items){
+    const n = items.length, seg = 360 / n, fs = n <= 6 ? 16 : n <= 10 ? 13 : 11;
+    let s = '<circle cx="200" cy="200" r="196" fill="#1a1813"/>';
+    items.forEach((text, i) => {
+      const p = pt(i * seg, 186, 200, 200), q = pt((i + 1) * seg, 186, 200, 200);
+      const color = (n % 2 && i === n - 1) ? this.COLORS[2] : this.COLORS[i % 2];
+      s += '<path d="M200 200L' + p[0].toFixed(1) + " " + p[1].toFixed(1) + "A186 186 0 0 1 " + q[0].toFixed(1) + " " + q[1].toFixed(1) + 'Z" fill="' + color + '" stroke="#1a1813" stroke-width="3"/>';
+      const label = text.length > 16 ? text.slice(0, 15) + "…" : text;
+      const safe = label.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      s += '<text transform="rotate(' + ((i + 0.5) * seg - 90) + ' 200 200)" x="60" y="' + (fs / 3) + '" font-family="Special Elite,monospace" font-size="' + fs + '" fill="#1a1813">' + safe + "</text>";
+    });
+    s += '<circle cx="200" cy="200" r="40" fill="#1a1813" stroke="#efe6cf" stroke-width="5"/><circle cx="200" cy="200" r="20" fill="#e8761e"/>';
+    $("wheel").innerHTML = s;
+  },
+  spin(items){                                   // крутит колесо spinMs и возвращает выпавший индекс
+    const n = items.length, seg = 360 / n, i = Math.floor(Math.random() * n), rot = $("wheelRot");
+    const jitter = (Math.random() - 0.5) * seg * 0.6;
+    rot.style.transition = "none"; rot.style.transform = "rotate(0deg)"; void rot.offsetWidth;
+    rot.style.transition = "transform " + CFG.spinMs + "ms cubic-bezier(.12,.62,.08,1)";
+    rot.style.transform = "rotate(" + (360 * 6 + 360 - (i + 0.5) * seg + jitter) + "deg)";
+    return new Promise(res => setTimeout(() => res(i), CFG.spinMs + 300));
+  }
+};
+
+/* ===== PUNISH: список наказаний, который редактируется в приложении ===== */
+const punish = {
+  render(){
+    const ul = $("pList"); ul.textContent = "";
+    settings.punishments.forEach((text, i) => {
+      const li = el("li"), b = el("button", "✕", "btn");
+      b.dataset.i = i; b.disabled = settings.punishments.length <= 2;   // для колеса нужно минимум 2 сектора
+      li.append(el("span", text), b); ul.appendChild(li);
+    });
+    $("pCnt").textContent = settings.punishments.length;
+  },
+  add(text){ text = text.trim(); if (!text) return; settings.punishments.push(text); this.changed(); },
+  remove(i){ if (settings.punishments.length > 2) { settings.punishments.splice(i, 1); this.changed(); } },
+  changed(){ saveSettings(); this.render(); wheel.build(settings.punishments); }
+};
+
+/* ===== LOG: бумажная лента ===== */
+const logView = {
+  render(){
+    const ul = $("log"); ul.textContent = "";
+    $("cnt").textContent = log.length;
+    if (!log.length) { ul.appendChild(el("li", "Пока тихо.", "empty")); return; }
+    log.slice().reverse().forEach(e => {
+      const d = new Date(e.t), li = el("li"), left = el("span");
+      left.textContent = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const right = el("span", e.db + " дБ" + (e.punish ? " · " + e.punish : ""));
+      li.append(left, right);
+      if (clips.has(e.id) && clips.get(e.id).length) { const b = el("button", "▶", "btn"); b.dataset.id = e.id; li.appendChild(b); }
+      ul.appendChild(li);
+    });
+  }
+};
+
+/* ===== UI: переключение видов, лампа, статус ===== */
 const ui = {
   level(db){ $("db").textContent = Math.round(db); meter.set(db); },
   settings(){
     $("thr").value = settings.threshold; $("thrIn").value = -settings.threshold;
-    $("winV").textContent = settings.windowSec; $("win").value = settings.windowSec;
-    $("snd").value = settings.sound; meter.zone();
+    $("winV").textContent = settings.windowSec; $("win").value = settings.windowSec; meter.zone();
   },
   running(on, text){
     $("toggle").textContent = on ? "Стоп" : "Пуск";
     $("toggle").classList.toggle("on", on);
     $("status").textContent = "СТАТУС: " + (text || (on ? "СЛУШАЮ" : "ОСТАНОВЛЕН"));
     $("calib").disabled = !on;
-    if (!on) { $("db").textContent = "--"; meter.set(DB_MIN); }
+    if (!on) { $("db").textContent = "--"; meter.set(CFG.dbMin); }
   },
-  flash(){ document.body.classList.add("alert"); setTimeout(() => document.body.classList.remove("alert"), 2500); },
-  log(){
-    const ul = $("log"); ul.textContent = "";
-    $("cnt").textContent = log.length;
-    if (!log.length) { const p = document.createElement("li"); p.className = "empty"; p.textContent = "Пока тихо."; ul.appendChild(p); return; }
-    log.slice().reverse().forEach(e => {
-      const d = new Date(e.t), li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
-      a.textContent = d.toLocaleDateString("ru-RU", { day:"2-digit", month:"2-digit" }) + "  " + d.toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
-      b.textContent = e.db + " дБ";
-      li.append(a, b); ul.appendChild(li);
-    });
-  }
+  view(name){ $("meterView").hidden = name !== "meter"; $("wheelView").hidden = name !== "wheel"; },
+  alarm(on){ document.body.classList.toggle("alert", on); }
 };
 
-/* ===== main ===== */
-let timer = null;
+/* ===== APP: сборка конвейера и сценарий ===== */
+let timer = null, state = "idle";                 // idle | listening | wheel
+let current = null;                               // запись журнала, по которой сейчас колесо
 
 function setThreshold(v){
   settings.threshold = Math.max(-90, Math.min(0, Math.round(v)));
-  store.save("nd:settings", settings); ui.settings();
+  saveSettings(); ui.settings();
 }
 
-function tick(){
+function tick(){                                  // вызывается каждые blockMs
+  if (state !== "listening") return;
   const now = Date.now(), db = soundLevel(mic.read());
   ui.level(db);
   if (calibrator.active()) {
@@ -274,33 +444,73 @@ function tick(){
     return;
   }
   const ev = detector.update(db, now);
-  if (ev) { log.push(ev); log = log.slice(-200); store.save("nd:log", log); ui.log(); ui.flash(); alerts.play(); }
+  if (ev) onViolation(ev);
+}
+
+async function onViolation(ev){
+  state = "wheel";
+  current = { id: ev.t, t: ev.t, db: ev.db, punish: null };
+  log.push(current); log = log.slice(-200); saveLog(); logView.render();
+  if (!sfx.play("limit")) sfx.beep();
+  if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+  ui.alarm(true); setTimeout(() => ui.alarm(false), 2500);
+  $("verdict").textContent = "ЛИМИТ ПРЕВЫШЕН: " + ev.db + " дБ";
+  $("spin").disabled = false; $("resume").disabled = true; $("playClip").disabled = true;
+  ui.view("wheel");
+  clips.set(current.id, await recorder.capture());          // запись останавливается, сохраняем [до, после]
+  $("playClip").disabled = !clips.get(current.id).length; logView.render();
+}
+
+async function spin(){
+  $("spin").disabled = true; $("playClip").disabled = true;
+  sfx.play("wheel");
+  const i = await wheel.spin(settings.punishments);
+  sfx.stop();
+  current.punish = settings.punishments[i]; saveLog(); logView.render();
+  $("verdict").textContent = "НАКАЗАНИЕ: " + current.punish;
+  $("playClip").disabled = !(clips.get(current.id) || []).length; $("resume").disabled = false;
+}
+
+function resume(){                                // назад к циферблату и прослушиванию
+  ui.view("meter"); detector.reset();
+  if (recorder.supported()) recorder.start(mic.stream);
+  state = "listening";
 }
 
 async function start(){
   try { await mic.start(); }
   catch(e){ ui.running(false, "НЕТ ДОСТУПА К МИКРОФОНУ"); return; }
-  alerts.prime(); detector.reset(); screen.on();
-  timer = setInterval(tick, BLOCK_MS); ui.running(true);
+  sfx.prime(); sfx.load("limit", CFG.assets.limit); sfx.load("wheel", CFG.assets.wheel);
+  if (recorder.supported()) recorder.start(mic.stream);
+  detector.reset(); wake.on(); state = "listening";
+  timer = setInterval(tick, CFG.blockMs); ui.running(true);
 }
 function stop(){
-  clearInterval(timer); timer = null; calibrator.data = null;
-  mic.stop(); screen.off(); ui.running(false);
-  $("calib").textContent = "Подобрать порог по фону (5 с)";
+  clearInterval(timer); timer = null; state = "idle"; calibrator.data = null;
+  recorder.stop(); sfx.stop(); mic.stop(); wake.off();
+  ui.view("meter"); ui.running(false); $("calib").textContent = "Подобрать порог по фону (5 с)";
 }
 
+/* ----- привязка событий ----- */
+document.addEventListener("pointerdown", e => { if (e.target.closest(".btn:not(:disabled)")) sfx.click(); });   // щелчок у каждой кнопки
 $("toggle").onclick = () => timer ? stop() : start();
 $("calib").onclick = () => calibrator.start();
-$("clear").onclick = () => { log = []; store.save("nd:log", log); ui.log(); };
+$("clear").onclick = () => { log = []; clips.clear(); saveLog(); logView.render(); };
 $("thr").oninput = e => setThreshold(+e.target.value);
 $("thrIn").onchange = e => { if (e.target.value !== "") setThreshold(-Math.abs(+e.target.value)); else ui.settings(); };
 $("thrMinus").onclick = () => setThreshold(settings.threshold - 1);   // порог тише: −25 → −26
 $("thrPlus").onclick = () => setThreshold(settings.threshold + 1);    // порог громче: −25 → −24
-$("win").oninput = e => { settings.windowSec = +e.target.value; store.save("nd:settings", settings); detector.reset(); ui.settings(); };
-$("snd").onchange = e => { settings.sound = e.target.value; store.save("nd:settings", settings); alerts.play(); };
-document.addEventListener("visibilitychange", () => { if (timer && document.visibilityState === "visible") screen.on(); });
+$("win").oninput = e => { settings.windowSec = +e.target.value; saveSettings(); detector.reset(); ui.settings(); };
+$("spin").onclick = spin;
+$("resume").onclick = resume;
+$("playClip").onclick = () => playClips(clips.get(current.id) || []);
+$("pAdd").onclick = () => { punish.add($("pIn").value); $("pIn").value = ""; };
+$("pList").onclick = e => { const b = e.target.closest("button"); if (b) punish.remove(+b.dataset.i); };
+$("log").onclick = e => { const b = e.target.closest("button[data-id]"); if (b) playClips(clips.get(+b.dataset.id) || []); };
+document.addEventListener("visibilitychange", () => { if (timer && document.visibilityState === "visible") wake.on(); });
 
-meter.build(); ui.settings(); ui.log(); meter.loop();
+/* ----- первый показ ----- */
+meter.build(); meter.loop(); ui.settings(); punish.render(); wheel.build(settings.punishments); logView.render();
 </script>
 </body>
 </html>
