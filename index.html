@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NoiseDetector</title>
+<meta name="theme-color" content="#303327">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icons/nd-192.png">
+<link rel="apple-touch-icon" href="./icons/nd-192.png">
 <meta name="claude:search" content="NoiseDetector — детектор шума для комнаты на телефоне в стиле старого потёртого прибора: аналоговый стрелочный шумомер, янтарный светодиодный дисплей, бумажная лента журнала. Слушает микрофон и фиксирует громкий шум дольше нескольких секунд.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Russo+One&family=VT323&display=swap">
 <style>
@@ -133,7 +137,7 @@ body.spinning #lamp{box-shadow:none}
 .cabinet{margin:18px 0 13px;background:#191a14;padding:4px;border-radius:6px;box-shadow:0 -1px 2px #111,0 1px 1px #999578}
 body.spinning .cabinet{visibility:hidden}
 .drawer+.drawer{margin-top:5px}
-.drawer{--travel:800ms;overflow:hidden;border-radius:3px}
+.drawer{overflow:hidden;border-radius:3px}
 .front{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;padding:10px 12px 12px;gap:6px;
  color:#f0e5c4;background:var(--wear) center/100% auto,linear-gradient(#61654e,#424632 80%,#343626);
  border:1px solid #25251b;border-radius:3px;box-shadow:inset 0 2px #ffffff38,inset 0 -3px #0005;
@@ -145,8 +149,10 @@ body.spinning .cabinet{visibility:hidden}
  background:linear-gradient(#cbc6ac,#746f61 37%,#464538 64%,#a39c81);border:1px solid #23231a;border-radius:3px;
  box-shadow:0 4px 2px #111b, -6px 0 #27271e,6px 0 #27271e}
 .front:active .grip{transform:translateY(2px)}
-.slide{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--travel) cubic-bezier(.36,.04,.22,1)}
-.front[aria-expanded=true]+.slide{grid-template-rows:1fr}
+.slide{overflow:hidden;contain:paint}
+.slide[hidden]{display:none}
+.cabinet{overflow-anchor:none}
+.drawer{position:relative;background:#191a14}
 .slot{min-height:0;overflow:hidden}
 .tray{padding:10px;background:linear-gradient(90deg,#817c65 2px,#26281f 4px,#313429 50%,#26281f calc(100% - 4px),#817c65 calc(100% - 2px));box-shadow:inset 0 6px 12px #111b}
 #pList{margin:0 0 10px}
@@ -159,7 +165,7 @@ body.spinning .cabinet{visibility:hidden}
 #log li{align-items:center;flex-wrap:wrap}
 #log li span:first-child{flex:0 0 80px}
 #log li span:nth-child(2){flex:1;min-width:70px}
-@media(prefers-reduced-motion:reduce){.slide{transition:none}}
+
 </style>
 </head>
 <body>
@@ -212,7 +218,7 @@ body.spinning .cabinet{visibility:hidden}
         <span class="serial" aria-hidden="true">01</span>Наказания<span class="count" id="pCnt"></span>
         <span class="grip" aria-hidden="true"></span>
       </button>
-      <div class="slide" id="punishTray" inert>
+      <div class="slide" hidden id="punishTray" inert>
         <div class="slot"><div class="tray">
           <ul id="pList"></ul>
           <form id="addForm" class="step">
@@ -227,7 +233,7 @@ body.spinning .cabinet{visibility:hidden}
         <span class="serial" aria-hidden="true">02</span>Журнал<span class="count" id="cnt">0</span>
         <span class="grip" aria-hidden="true"></span>
       </button>
-      <div class="slide" id="logTray" inert>
+      <div class="slide" hidden id="logTray" inert>
         <div class="slot"><div class="tray"><div class="tape">
           <div class="head"><h2>ЛЕНТА СОБЫТИЙ</h2><button id="clear" class="btn">Стереть</button></div>
           <ul id="log"></ul>
@@ -536,7 +542,7 @@ const finish = {
 /* ===== WHEEL: одинаковая вероятность для каждого варианта.
    Вогнутые лепестки, окантовка и царапины рисуются только при сборке. ===== */
 const wheel = {
-  COLORS: ["#e8761e","#efe6cf","#ca631d"],
+  COLORS: ["#d58039","#e1d8be","#bc682e"],
   count(n){
     // Для 2 и 4 вариантов сохраняем восемь лепестков. Нечётные короткие
     // списки повторяем дважды для чередования оранжевого и белого.
@@ -552,7 +558,26 @@ const wheel = {
     ["#77786c","#fff6da","#868477","#d9d4bf","#615e52","#f8efd5"].forEach((v,i)=>metal.addColorStop(i/5,v));
     const shade = c.createRadialGradient(0,0,12,0,0,194);
     shade.addColorStop(0,"#321c0a55"); shade.addColorStop(.52,"#fff9de12"); shade.addColorStop(1,"#41321b32");
-    const x = 195*Math.cos(seg/2), y = 195*Math.sin(seg/2);
+    // Тонкое стальное кольцо входит в готовую текстуру колеса.
+    function ring(radius,width,color){
+      c.beginPath(); c.arc(0,0,radius,0,Math.PI*2);
+      c.lineWidth=width; c.strokeStyle=color; c.stroke();
+    }
+    ring(193,12,"#1b1b16");
+    ring(193,8,metal);
+    ring(196,0.8,"#ffefd28c");
+    c.save();
+    for(let j=0;j<48;j++){
+      c.rotate(Math.PI/24);
+      c.fillStyle=j%6?"#1719129e":"#211f18";
+      if(j%6) c.fillRect(-.55,189.5,1.1,2.4);
+      else {
+        c.beginPath(); c.arc(0,193,2.4,0,2*Math.PI); c.fill();
+        c.fillStyle="#c1bba5"; c.fillRect(-1.6,192.65,3.2,.7);
+      }
+    }
+    c.restore();
+    const x = 187*Math.cos(seg/2), y = 187*Math.sin(seg/2);
     const dip = Math.min(10, y*.14);
     finish.seed = 22;
     c.lineJoin="round";
@@ -563,11 +588,12 @@ const wheel = {
       c.quadraticCurveTo(x-2*dip,0,x,y); c.closePath();
       c.fillStyle = n%2 && i===n-1 ? this.COLORS[2] : this.COLORS[i%2];
       c.fill(); c.fillStyle=shade; c.fill();
+      // Штрихи меняют текущий путь, поэтому сначала обводим лепесток.
+      c.strokeStyle="#29271e"; c.lineWidth=2.6; c.stroke();
+      c.strokeStyle=metal; c.lineWidth=1.3; c.stroke();
       c.save(); c.clip();
       finish.scuffs(c,0,-y,x,2*y,Math.ceil(1600/n));
       c.restore();
-      c.strokeStyle="#29271e"; c.lineWidth=3.6; c.stroke();
-      c.strokeStyle=metal; c.lineWidth=1.85; c.stroke();
       this.label(c,items[i%items.length],n,x-dip-10);
       c.restore();
     }
@@ -758,7 +784,35 @@ $("win").oninput = e => { settings.windowSec = +e.target.value; saveSettings(); 
    только звук этого ящика, сохраняя сигнал и звук вращения. */
 function bindDrawer(buttonId, trayId){
   const button = $(buttonId), tray = $(trayId);
-  let sound = null, revision = 0;
+  let sound = null, revision = 0, motion = [];
+  // Раскрываем область один раз. В кадрах меняются только координаты двух слоёв.
+  function move(opening, duration){
+    const slot = tray.firstElementChild;
+    const below = tray.parentElement.nextElementSibling;
+    const oldY = motion.length ? slot.getBoundingClientRect().top - tray.getBoundingClientRect().top : null;
+    motion.forEach(a=>a.cancel());
+    motion = [];
+    tray.inert = !opening;
+    button.setAttribute("aria-expanded", String(opening));
+    if(!slot.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      tray.hidden = !opening;
+      return;
+    }
+    tray.hidden = false;
+    const h = slot.offsetHeight;
+    const from = oldY ?? (opening ? -h : 0), to = opening ? 0 : -h;
+    const frames = [from,to].map(y=>({transform:"translate3d(0,"+y+"px,0)"}));
+    const opts = {duration, easing:"cubic-bezier(.36,.04,.22,1)", fill:"both"};
+    motion = [slot.animate(frames,opts)];
+    if(below) motion.push(below.animate(frames,opts));
+    const active = motion;
+    active[0].onfinish = () => {
+      if(active !== motion) return;
+      tray.hidden = !opening;
+      motion = [];
+      active.forEach(a=>a.cancel());
+    };
+  }
   button.onclick = async () => {
     const turn = ++revision;
     if(sound){ sound.stop(); sound = null; }
@@ -780,9 +834,7 @@ function bindDrawer(buttonId, trayId){
       }
     } catch { /* Ящик работает и без звука. */ }
     if(turn !== revision) return;
-    tray.style.setProperty("--travel", ms + "ms");
-    tray.inert = !opening;
-    button.setAttribute("aria-expanded", String(opening));
+    move(opening, ms);
   };
 }
 bindDrawer("punishMenu","punishTray");
@@ -798,6 +850,13 @@ document.addEventListener("visibilitychange", () => { if (timer && document.visi
 /* ----- первый показ ----- */
 finish.build(); meter.build(); meter.loop(); ui.settings(); punish.render(); wheel.build(settings.punishments); logView.render();
 document.fonts.ready.then(() => { if (state !== "wheel") wheel.build(settings.punishments); });   // перерисовка, когда загрузился шрифт
+// Относительные пути подходят для размещения в подпапке GitHub Pages.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"})
+      .catch(error=>console.warn("Офлайн-режим недоступен",error));
+  });
+}
 </script>
 </body>
 </html>
