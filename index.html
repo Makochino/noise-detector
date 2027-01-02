@@ -167,6 +167,7 @@ body.spinning .cabinet{visibility:hidden}
 #log li span:nth-child(2){flex:1;min-width:70px}
 
 #calib{width:100%;font-size:14px;letter-spacing:.035em}
+#calibInfo:empty{display:none}
 #calibInfo{margin:9px 0 0;font-size:13px;color:#ded6b7}
 .unit:before{background-size:100% auto;background-position:top;background-repeat:repeat-y}
 .slide{contain:layout paint}
@@ -215,7 +216,7 @@ body.spinning .cabinet{visibility:hidden}
       <input id="thr" type="range" min="-90" max="0" step="1"></div>
     <div class="ctl"><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></div>
     <div class="ctl"><button id="calib" class="btn" disabled aria-describedby="calibInfo">По разговору (5 с)</button>
-      <p id="calibInfo" role="status">Говорите как обычно с ваших мест в комнате.</p></div>
+      <p id="calibInfo" role="status"></p></div>
   </fieldset>
 
   <section class="cabinet" aria-label="Ящики прибора">
@@ -427,7 +428,7 @@ const calibrator = {
     this.data=[]; this.end=Date.now()+5300;
     detector.reset();
     $("calib").disabled=true;
-    $("calibInfo").textContent="Говорите обычным голосом, без крика.";
+    $("calibInfo").textContent="";
     $("calib").textContent="Говорите… 5 с";
   },
   active(){ return this.data!==null; },
@@ -441,9 +442,9 @@ const calibrator = {
     const floor=quantile(levels,.15);
     const voiced=levels.filter(v=>v>Math.max(-80,floor+4));
     if(levels.length<35 || voiced.length<12 || quantile(levels,.85)-floor<6)
-      return {error:"Мало изменений громкости. Повторите с разговором. Порог сохранён."};
+      return {error:"Мало данных. Порог без изменений."};
     const normal=quantile(voiced,.75);
-    if(normal>=-6) return {error:"Слишком громко. Отодвиньте телефон и повторите. Порог сохранён."};
+    if(normal>=-6) return {error:"Слишком громко. Порог без изменений."};
     return {threshold:Math.round(normal)+5,normal:Math.round(normal)};
   }
 };
@@ -796,7 +797,7 @@ async function start(){
 function stop(){
   clearInterval(timer); timer = null; state = "idle"; calibrator.data = null;
   recorder.stop(); sfx.stop(); mic.stop(); wake.off();
-  ui.view("meter"); ui.running(false); $("calibInfo").textContent="Говорите как обычно с ваших мест в комнате."; $("calib").textContent = "По разговору (5 с)";
+  ui.view("meter"); ui.running(false); $("calibInfo").textContent=""; $("calib").textContent = "По разговору (5 с)";
 }
 
 /* ----- привязка событий ----- */
