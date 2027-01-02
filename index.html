@@ -63,11 +63,13 @@ li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashe
 .empty{border:0;color:#6b5f44}
 .view[hidden]{display:none}
 body.spinning::before{display:none}
+body.spinning .unit{background:#3c3f2f;box-shadow:none}
+body.spinning .wheelbox{box-shadow:none}
+body.spinning fieldset,body.spinning .tape,body.spinning #toggle,body.spinning .plate{visibility:hidden}
 h1,.btn,legend,#verdict{font-family:"Russo One","IBM Plex Mono",sans-serif;font-weight:400}
 .wheelbox{position:relative;margin:6px 10px 0;border-radius:50%;box-shadow:0 8px 18px #000a}
-#wheelRot{transition:transform 10s cubic-bezier(.12,.62,.08,1);will-change:transform}
 #wheel{display:block;width:100%;height:auto}
-.pointer{position:absolute;left:50%;top:-8px;width:0;height:0;margin-left:-16px;border:16px solid transparent;border-top:32px solid #efe6cf;z-index:2;filter:drop-shadow(0 2px 0 #000)}
+.pointer{position:absolute;left:50%;top:-8px;width:0;height:0;margin-left:-16px;border:16px solid transparent;border-top:32px solid #efe6cf;z-index:2}
 #verdict{margin:14px 0 6px;text-align:center;font-size:18px;letter-spacing:.06em;color:var(--amber)}
 .btns{display:flex;gap:10px;margin-bottom:6px}
 .btns .btn{flex:1;padding:12px 6px}
@@ -102,7 +104,7 @@ summary{cursor:pointer;color:#d8cfa8}
 
   <!-- ВИД 2: колесо наказаний (вместо циферблата после превышения) -->
   <div id="wheelView" class="view" hidden>
-    <div class="wheelbox"><i class="pointer"></i><div id="wheelRot"><canvas id="wheel" width="800" height="800"></canvas></div></div>
+    <div class="wheelbox"><i class="pointer"></i><div id="wheelRot"><canvas id="wheel" width="640" height="640"></canvas></div></div>
     <p id="verdict">ЛИМИТ ПРЕВЫШЕН</p>
     <div class="btns">
       <button id="spin" class="btn">Крутить</button>
@@ -154,6 +156,7 @@ const CFG = {
   dbMin: -80,              // левый край шкалы
   spinMs: 20000,           // длительность вращения колеса
   spinTurns: 9,            // сколько полных оборотов делает колесо за это время
+  muteWheel: new URLSearchParams(location.search).has("nosound"),   // диагностика: адрес с ?nosound=1 отключает звук колеса
   recSegMs: 6000,          // длина одного кусочка записи; в запись попадает ~6–12 с до конца шума
   recBps: 24000,           // битрейт записи: мало данных, телефон не нагружается
   assets: { limit: "assets/limit.mp3", wheel: "assets/wheel.mp3" },
@@ -236,6 +239,8 @@ const mic = {
     src.connect(this.analyser);
   },
   read(){ this.analyser.getFloatTimeDomainData(this.buf); return this.buf; },
+  pause(){ if (this.ctx) this.ctx.suspend(); },      // на время колеса не обрабатываем звук
+  unpause(){ if (this.ctx) this.ctx.resume(); },
   stop(){
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     if (this.ctx) this.ctx.close();
@@ -351,11 +356,13 @@ const meter = {
 };
 
 /* ===== WHEEL: колесо в стиле Umbrella (белый + оранжевый). Рисуется один раз на canvas,
-   потом крутится как готовая картинка: так вращение почти не нагружает телефон ===== */
+   а на экран выводится с поворотом каждый кадр (requestAnimationFrame), без CSS-анимации ===== */
 const wheel = {
   COLORS: ["#e8761e", "#efe6cf", "#b9541a"],     // оранжевый, белый, запасной для нечётного числа секторов
   build(items){
-    const cv = $("wheel"), ctx = cv.getContext("2d"), n = items.length, seg = Math.PI * 2 / n;
+    const cv = this.img || (this.img = document.createElement("canvas")), n = items.length, seg = Math.PI * 2 / n;
+    cv.width = $("wheel").width; cv.height = $("wheel").height;              // колесо рисуется «за кадром»
+    const ctx = cv.getContext("2d");
     const base = n <= 6 ? 16 : n <= 10 ? 13 : 11;
     ctx.setTransform(cv.width / 400, 0, 0, cv.height / 400, 0, 0);          // рисуем в координатах 400×400
     ctx.clearRect(0, 0, 400, 400);
@@ -371,6 +378,12 @@ const wheel = {
     ctx.fillStyle = "#1a1813"; ctx.strokeStyle = "#efe6cf"; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#e8761e"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+    this.draw(0);
+  },
+  draw(deg){                                      // выводит готовую картинку колеса на экран с поворотом
+    const cv = $("wheel"), c = cv.getContext("2d"), w = cv.width;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w);
+    c.translate(w / 2, w / 2); c.rotate(deg * Math.PI / 180); c.drawImage(this.img, -w / 2, -w / 2);
   },
   label(ctx, text, angle, base){                  // надпись вдоль радиуса; размер подгоняется, чтобы не выйти за край
     const label = text.length > 18 ? text.slice(0, 17) + "…" : text;
@@ -382,13 +395,20 @@ const wheel = {
     ctx.fillText(label, 56, 0); ctx.restore();
   },
   spin(items){                                    // крутит колесо spinMs и возвращает выпавший индекс
-    const n = items.length, seg = 360 / n, i = Math.floor(Math.random() * n), rot = $("wheelRot");
+    const n = items.length, seg = 360 / n, i = Math.floor(Math.random() * n);
     const jitter = (Math.random() - 0.5) * seg * 0.6;
-    rot.style.transition = "none"; rot.style.transform = "rotate(0deg)"; void rot.offsetWidth;
+    const total = CFG.spinTurns * 360 + 360 - (i + 0.5) * seg + jitter;     // итоговый угол: сектор i оказывается под указателем
     document.body.classList.add("spinning");      // на время вращения отключаем лишние эффекты
-    rot.style.transition = "transform " + CFG.spinMs + "ms cubic-bezier(.12,.62,.08,1)";
-    rot.style.transform = "rotate(" + (360 * CFG.spinTurns + 360 - (i + 0.5) * seg + jitter) + "deg)";
-    return new Promise(res => setTimeout(() => { document.body.classList.remove("spinning"); res(i); }, CFG.spinMs + 300));
+    const t0 = performance.now();
+    return new Promise(res => {
+      const frame = now => {
+        const t = Math.max(0, Math.min(1, (now - t0) / CFG.spinMs));
+        this.draw(total * (1 - Math.pow(1 - t, 4)));                       // плавное замедление в конце
+        if (t < 1) requestAnimationFrame(frame);
+        else { document.body.classList.remove("spinning"); res(i); }
+      };
+      requestAnimationFrame(frame);
+    });
   }
 };
 
@@ -467,7 +487,7 @@ function tick(){                                  // вызывается каж
 }
 
 async function onViolation(ev){
-  state = "wheel";
+  state = "wheel"; mic.pause();
   current = { id: ev.t, t: ev.t, db: ev.db, punish: null };
   log.push(current); log = log.slice(-200); saveLog(); logView.render();
   if (!sfx.play("limit")) sfx.beep();
@@ -482,7 +502,7 @@ async function onViolation(ev){
 
 async function spin(){
   $("spin").disabled = true; $("playClip").disabled = true;
-  sfx.play("wheel");
+  if (!CFG.muteWheel) sfx.play("wheel");
   const i = await wheel.spin(settings.punishments);
   sfx.stop();
   current.punish = settings.punishments[i]; saveLog(); logView.render();
@@ -491,7 +511,7 @@ async function spin(){
 }
 
 function resume(){                                // назад к циферблату и прослушиванию
-  ui.view("meter"); detector.reset();
+  ui.view("meter"); detector.reset(); mic.unpause();
   if (recorder.supported()) recorder.start(mic.stream);
   state = "listening";
 }
