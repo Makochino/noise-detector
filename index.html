@@ -166,6 +166,11 @@ body.spinning .cabinet{visibility:hidden}
 #log li span:first-child{flex:0 0 80px}
 #log li span:nth-child(2){flex:1;min-width:70px}
 
+#calib{width:100%;font-size:14px;letter-spacing:.035em}
+#calibInfo{margin:9px 0 0;font-size:13px;color:#ded6b7}
+.unit:before{background-size:100% auto;background-position:top;background-repeat:repeat-y}
+.slide{contain:layout paint}
+.slide.moving .slot{will-change:transform;pointer-events:none}
 </style>
 </head>
 <body>
@@ -209,7 +214,8 @@ body.spinning .cabinet{visibility:hidden}
         <button id="thrPlus" class="btn" aria-label="Порог выше">+</button></div>
       <input id="thr" type="range" min="-90" max="0" step="1"></div>
     <div class="ctl"><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></div>
-    <div class="ctl"><button id="calib" class="btn" disabled>Подобрать порог по фону (5 с)</button></div>
+    <div class="ctl"><button id="calib" class="btn" disabled aria-describedby="calibInfo">По разговору (5 с)</button>
+      <p id="calibInfo" role="status">Говорите как обычно с ваших мест в комнате.</p></div>
   </fieldset>
 
   <section class="cabinet" aria-label="Ящики прибора">
@@ -411,17 +417,34 @@ const detector = {
   }
 };
 
-/* ===== CALIBRATOR: порог = фон (95-й процентиль за 5 с) + 15 дБ ===== */
+/* ===== CALIBRATOR: оцениваем громкость обычного разговора.
+   Паузы и единичные пики не должны задавать порог. Это оценка по уровню,
+   а не распознавание речи. Первые 300 мс отводим на щелчок кнопки. ===== */
 const calibrator = {
-  data: null, end: 0,
-  start(){ this.data = []; this.end = Date.now() + 5000; },
-  active(){ return this.data !== null; },
+  data:null, end:0,
+  start(){
+    if(state !== "listening" || this.active()) return;
+    this.data=[]; this.end=Date.now()+5300;
+    detector.reset();
+    $("calib").disabled=true;
+    $("calibInfo").textContent="Говорите обычным голосом, без крика.";
+    $("calib").textContent="Говорите… 5 с";
+  },
+  active(){ return this.data!==null; },
   feed(db, now){
-    this.data.push(db);
-    if (now < this.end) return { left: Math.ceil((this.end - now) / 1000) };
-    const s = this.data.slice().sort((a, b) => a - b);
-    this.data = null;
-    return { threshold: Math.round(s[Math.floor(s.length * 0.95)] + 15) };
+    if(now < this.end-5000) return {left:5};
+    if(Number.isFinite(db)) this.data.push(db);
+    if(now<this.end) return {left:Math.ceil((this.end-now)/1000)};
+    const levels=this.data.sort((a,b)=>a-b);
+    this.data=null;
+    const quantile=(a,p)=>a[Math.floor((a.length-1)*p)];
+    const floor=quantile(levels,.15);
+    const voiced=levels.filter(v=>v>Math.max(-80,floor+4));
+    if(levels.length<35 || voiced.length<12 || quantile(levels,.85)-floor<6)
+      return {error:"Мало изменений громкости. Повторите с разговором. Порог сохранён."};
+    const normal=quantile(voiced,.75);
+    if(normal>=-6) return {error:"Слишком громко. Отодвиньте телефон и повторите. Порог сохранён."};
+    return {threshold:Math.round(normal)+5,normal:Math.round(normal)};
   }
 };
 
@@ -540,14 +563,10 @@ const finish = {
 };
 
 /* ===== WHEEL: одинаковая вероятность для каждого варианта.
-   Вогнутые лепестки, окантовка и царапины рисуются только при сборке. ===== */
+   Круглые секторы, окантовка и царапины рисуются только при сборке. ===== */
 const wheel = {
   COLORS: ["#d58039","#e1d8be","#bc682e"],
-  count(n){
-    // Для 2 и 4 вариантов сохраняем восемь лепестков. Нечётные короткие
-    // списки повторяем дважды для чередования оранжевого и белого.
-    return n === 2 || n === 4 ? 8 : n < 8 && n % 2 ? n*2 : n;
-  },
+  count(n){ return n; }, // одно наказание — один сектор
   build(items){
     const cv = this.img || (this.img = document.createElement("canvas"));
     const n = this.count(items.length), seg = 2*Math.PI/n;
@@ -563,46 +582,59 @@ const wheel = {
       c.beginPath(); c.arc(0,0,radius,0,Math.PI*2);
       c.lineWidth=width; c.strokeStyle=color; c.stroke();
     }
-    ring(193,12,"#1b1b16");
-    ring(193,8,metal);
-    ring(196,0.8,"#ffefd28c");
+    finish.seed=22;
+    ring(194,9,"#1b1b16");
+    ring(194,6.5,metal);
+    ring(196.5,.65,"#ffefd28c");
     c.save();
-    for(let j=0;j<48;j++){
-      c.rotate(Math.PI/24);
-      c.fillStyle=j%6?"#1719129e":"#211f18";
-      if(j%6) c.fillRect(-.55,189.5,1.1,2.4);
+    // Лёгкие риски вдоль шлифованного обода.
+    for(let k=0;k<330;k++){
+      c.rotate(finish.rand()*Math.PI*2);
+      c.fillStyle=k%3?"#24231d61":"#fff7dd88";
+      c.fillRect(-2,191+finish.rand()*5.4,1+finish.rand()*7,.35+finish.rand()*.5);
+    }
+    c.restore();
+    c.save();
+    for(let j=0;j<64;j++){
+      c.rotate(Math.PI/32);
+      c.fillStyle="#24241d";
+      if(j%8) c.fillRect(-.45,191.2,.9,1.9);
       else {
-        c.beginPath(); c.arc(0,193,2.4,0,2*Math.PI); c.fill();
-        c.fillStyle="#c1bba5"; c.fillRect(-1.6,192.65,3.2,.7);
+        c.beginPath();c.arc(0,194,2.1,0,Math.PI*2);c.fill();
+        c.fillStyle="#d4cbb4";c.fillRect(-1.5,193.7,3,.6);
       }
     }
     c.restore();
-    const x = 187*Math.cos(seg/2), y = 187*Math.sin(seg/2);
-    const dip = Math.min(10, y*.14);
-    finish.seed = 22;
     c.lineJoin="round";
     for(let i=0;i<n;i++){
       c.save();
       c.rotate((i+.5)*seg-Math.PI/2);
-      c.beginPath(); c.moveTo(0,0); c.lineTo(x,-y);
-      c.quadraticCurveTo(x-2*dip,0,x,y); c.closePath();
-      c.fillStyle = n%2 && i===n-1 ? this.COLORS[2] : this.COLORS[i%2];
-      c.fill(); c.fillStyle=shade; c.fill();
-      // Штрихи меняют текущий путь, поэтому сначала обводим лепесток.
-      c.strokeStyle="#29271e"; c.lineWidth=2.6; c.stroke();
-      c.strokeStyle=metal; c.lineWidth=1.3; c.stroke();
-      c.save(); c.clip();
-      finish.scuffs(c,0,-y,x,2*y,Math.ceil(1600/n));
-      c.restore();
-      this.label(c,items[i%items.length],n,x-dip-10);
+      c.beginPath();c.moveTo(0,0);c.arc(0,0,189.5,-seg/2,seg/2);c.closePath();
+      c.fillStyle=n%2 && i===n-1 ? this.COLORS[2] : this.COLORS[i%2];
+      c.fill();c.fillStyle=shade;c.fill();
+      c.strokeStyle="#2a251d";c.lineWidth=2;c.stroke();
       c.restore();
     }
-    c.beginPath(); c.arc(0,0,12,0,Math.PI*2);
-    c.strokeStyle="#24241c"; c.lineWidth=6; c.stroke();
-    c.strokeStyle=metal; c.lineWidth=3; c.stroke();
-    c.globalCompositeOperation="destination-out";
-    c.beginPath(); c.arc(0,0,9,0,Math.PI*2); c.fill();
-    c.globalCompositeOperation="source-over";
+    c.save();c.beginPath();c.arc(0,0,188,0,Math.PI*2);c.clip();
+    finish.scuffs(c,-190,-190,380,380,960);
+    c.restore();
+    items.forEach((text,i)=>{
+      c.save();c.rotate((i+.5)*seg-Math.PI/2);
+      this.label(c,text,n,175);c.restore();
+    });
+    // Миниатюра логотипа ND-22, отрисованная вместе с диском.
+    const disc=(r,color)=>{
+      c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fillStyle=color;c.fill();
+    };
+    disc(30,"#1b1b15");ring(28,2.2,metal);
+    c.save();
+    for(let j=0;j<8;j++){
+      c.beginPath();c.moveTo(0,0);c.lineTo(22.8,-9.45);
+      c.quadraticCurveTo(19.8,0,22.8,9.45);c.closePath();
+      c.fillStyle=this.COLORS[j%2];c.fill();
+      c.strokeStyle="#211e17";c.lineWidth=.85;c.stroke();c.rotate(Math.PI/4);
+    }
+    c.restore();disc(3.2,"#201f17");disc(1.9,"#aba58d");
     this.draw(0);
   },
   draw(deg){                                      // выводит готовую картинку колеса на экран с поворотом
@@ -612,7 +644,7 @@ const wheel = {
   },
   label(c,text,n,end){
     const size = n<=8 ? 15 : n<=12 ? 13 : 11;
-    const start = Math.max(34,Math.min(end-38,(size/2+3)/Math.tan(Math.PI/n)));
+    const start = Math.max(42,Math.min(end-38,(size/2+3)/Math.tan(Math.PI/n)));
     const width = end-start;
     let label = text.length>18 ? text.slice(0,17)+"…" : text;
     let px=size;
@@ -711,8 +743,12 @@ function tick(){                                  // вызывается каж
   ui.level(db);
   if (calibrator.active()) {
     const r = calibrator.feed(db, now);
-    if (r.left) { $("calib").textContent = "Тишина… " + r.left + " с"; return; }
-    setThreshold(r.threshold); detector.reset(); $("calib").textContent = "Подобрать порог по фону (5 с)";
+    if (r.left) { $("calib").textContent = "Говорите… " + r.left + " с"; return; }
+    if(!r.error) setThreshold(r.threshold);
+    detector.reset();
+    $("calib").disabled=false;
+    $("calib").textContent="По разговору (5 с)";
+    $("calibInfo").textContent=r.error || ("Разговор ≈ "+r.normal+" дБ · Порог "+settings.threshold+" дБ (+5)");
     return;
   }
   const ev = detector.update(db, now);
@@ -720,7 +756,7 @@ function tick(){                                  // вызывается каж
 }
 
 async function onViolation(ev){
-  state = "wheel"; mic.pause();
+  state = "wheel"; $("calib").disabled=true; mic.pause();
   current = { id: ev.t, t: ev.t, db: ev.db, punish: null };
   log.push(current); log = log.slice(-200); saveLog(); logView.render();
   if (!sfx.play("limit")) sfx.beep();
@@ -746,7 +782,7 @@ async function spin(){
 function resume(){                                // назад к циферблату и прослушиванию
   ui.view("meter"); detector.reset(); mic.unpause();
   if (recorder.supported()) recorder.start(mic.stream);
-  state = "listening"; ui.alarm(false);
+  state = "listening"; $("calib").disabled=false; ui.alarm(false);
 }
 
 async function start(){
@@ -760,7 +796,7 @@ async function start(){
 function stop(){
   clearInterval(timer); timer = null; state = "idle"; calibrator.data = null;
   recorder.stop(); sfx.stop(); mic.stop(); wake.off();
-  ui.view("meter"); ui.running(false); $("calib").textContent = "Подобрать порог по фону (5 с)";
+  ui.view("meter"); ui.running(false); $("calibInfo").textContent="Говорите как обычно с ваших мест в комнате."; $("calib").textContent = "По разговору (5 с)";
 }
 
 /* ----- привязка событий ----- */
@@ -785,31 +821,36 @@ $("win").oninput = e => { settings.windowSec = +e.target.value; saveSettings(); 
 function bindDrawer(buttonId, trayId){
   const button = $(buttonId), tray = $(trayId);
   let sound = null, revision = 0, motion = [];
-  // Раскрываем область один раз. В кадрах меняются только координаты двух слоёв.
+  // У содержимого постоянная высота. Оболочка меняет занимаемое место
+  // синхронно со сдвигом лотка, в том числе при смене направления.
   function move(opening, duration){
     const slot = tray.firstElementChild;
-    const below = tray.parentElement.nextElementSibling;
-    const oldY = motion.length ? slot.getBoundingClientRect().top - tray.getBoundingClientRect().top : null;
+    const visible = tray.hidden ? 0 : tray.getBoundingClientRect().height;
     motion.forEach(a=>a.cancel());
     motion = [];
-    tray.inert = !opening;
-    button.setAttribute("aria-expanded", String(opening));
-    if(!slot.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-      tray.hidden = !opening;
+    tray.inert=!opening;
+    button.setAttribute("aria-expanded",String(opening));
+    tray.classList.remove("moving");
+    if(!tray.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      tray.hidden=!opening;
       return;
     }
-    tray.hidden = false;
-    const h = slot.offsetHeight;
-    const from = oldY ?? (opening ? -h : 0), to = opening ? 0 : -h;
-    const frames = [from,to].map(y=>({transform:"translate3d(0,"+y+"px,0)"}));
-    const opts = {duration, easing:"cubic-bezier(.36,.04,.22,1)", fill:"both"};
-    motion = [slot.animate(frames,opts)];
-    if(below) motion.push(below.animate(frames,opts));
-    const active = motion;
-    active[0].onfinish = () => {
-      if(active !== motion) return;
-      tray.hidden = !opening;
-      motion = [];
+    tray.hidden=false;
+    const h=slot.offsetHeight;
+    const from=Math.min(h,visible), to=opening?h:0;
+    if(Math.abs(to-from)<.5){tray.hidden=!opening;return;}
+    tray.classList.add("moving");
+    const opts={duration,easing:"cubic-bezier(.36,.04,.22,1)",fill:"both"};
+    motion=[
+      tray.animate([from,to].map(v=>({height:v+"px"})),opts),
+      slot.animate([from,to].map(v=>({transform:"translate3d(0,"+(v-h)+"px,0)"})),opts)
+    ];
+    const active=motion;
+    active[0].onfinish=()=>{
+      if(active!==motion) return;
+      tray.hidden=!opening;
+      tray.classList.remove("moving");
+      motion=[];
       active.forEach(a=>a.cancel());
     };
   }
