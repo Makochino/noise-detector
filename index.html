@@ -178,11 +178,25 @@ const saveLog = () => store.save("nd:log", log);
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
+/* Пресеты щелчков. noiseHz: яркость контактов, bodyHz: тон корпуса (ниже = глуше),
+   thumpHz: низкий стук (0 = нет), *Ms: длина звука, vol: громкость. Крути эти числа, чтобы подобрать на слух */
+const CLICK = {
+  press:      { noiseHz: 2600, noiseMs: 14, bodyHz: 1100, bodyMs: 45, thumpHz: 130, vol: 0.55 },   // нажатие обычной кнопки
+  release:    { noiseHz: 3800, noiseMs: 9,  bodyHz: 1700, bodyMs: 25, thumpHz: 0,   vol: 0.3 },    // отпускание
+  pressBig:   { noiseHz: 1800, noiseMs: 20, bodyHz: 700,  bodyMs: 70, thumpHz: 90,  vol: 0.7 },    // большая кнопка «Пуск/Стоп», тяжелее
+  releaseBig: { noiseHz: 2800, noiseMs: 12, bodyHz: 1200, bodyMs: 35, thumpHz: 0,   vol: 0.4 }
+};
+
 /* ===== SFX: звуки прибора. Щелчки кнопок синтезируем, звук лимита и колеса берём из assets ===== */
 const sfx = {
   ctx: null, buffers: {}, playing: null, noise: null,
   prime(){
-    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const hp = this.ctx.createBiquadFilter(), lp = this.ctx.createBiquadFilter();       // «маленький динамик»: режем низ и верх
+      hp.type = "highpass"; hp.frequency.value = 90; lp.type = "lowpass"; lp.frequency.value = 6000;
+      hp.connect(lp); lp.connect(this.ctx.destination); this.out = hp;
+    }
     if (this.ctx.state === "suspended") this.ctx.resume();
     return this.ctx;
   },
@@ -200,20 +214,27 @@ const sfx = {
     return true;
   },
   stop(){ if (this.playing) { try { this.playing.stop(); } catch(e){} this.playing = null; } },
-  click(){                                      // механический щелчок: короткий шум + низкий стук
-    const c = this.prime(), t = c.currentTime;
+  press(big){ this.hit(big ? CLICK.pressBig : CLICK.press); },          // «клац» при нажатии
+  release(big){ this.hit(big ? CLICK.releaseBig : CLICK.release); },    // «клик» при отпускании
+  hit(p){                                       // один механический удар из трёх слоёв; каждый раз чуть разный по тону и громкости
+    const c = this.prime(), t = c.currentTime, v = p.vol * (0.9 + Math.random() * 0.2), k = 0.95 + Math.random() * 0.1;
     if (!this.noise) {
-      this.noise = c.createBuffer(1, c.sampleRate * 0.05, c.sampleRate);
+      this.noise = c.createBuffer(1, c.sampleRate * 0.1, c.sampleRate);
       const d = this.noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    n.buffer = this.noise; f.type = "bandpass"; f.frequency.value = 1800; g.gain.value = 0.7;
-    n.connect(f); f.connect(g); g.connect(c.destination); n.start(t);
-    const o = c.createOscillator(), og = c.createGain();
-    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.06);
-    og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-    o.connect(og); og.connect(c.destination); o.start(t); o.stop(t + 0.08);
+    const env = (g, vol, ms) => { g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000); };
+    const n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain();     // 1) шум контактов
+    n.buffer = this.noise; nf.type = "bandpass"; nf.frequency.value = p.noiseHz * k; nf.Q.value = 1.2;
+    env(ng, v, p.noiseMs); n.connect(nf); nf.connect(ng); ng.connect(this.out); n.start(t); n.stop(t + 0.1);
+    const b = c.createOscillator(), bg = c.createGain();                                     // 2) звон корпуса
+    b.type = "triangle"; b.frequency.value = p.bodyHz * k; env(bg, v * 0.35, p.bodyMs);
+    b.connect(bg); bg.connect(this.out); b.start(t); b.stop(t + p.bodyMs / 1000 + 0.02);
+    if (p.thumpHz) {                                                                         // 3) низкий стук
+      const h = c.createOscillator(), hg = c.createGain();
+      h.frequency.setValueAtTime(p.thumpHz * k, t); h.frequency.exponentialRampToValueAtTime(p.thumpHz * 0.4, t + 0.06);
+      env(hg, v * 0.7, 70); h.connect(hg); hg.connect(this.out); h.start(t); h.stop(t + 0.09);
+    }
   },
   beep(){                                       // запасной сигнал, если mp3 не загрузился
     const c = this.prime(), t = c.currentTime;
@@ -531,7 +552,13 @@ function stop(){
 }
 
 /* ----- привязка событий ----- */
-document.addEventListener("pointerdown", e => { if (e.target.closest(".btn:not(:disabled)")) sfx.click(); });   // щелчок у каждой кнопки
+let pressedBtn = null;                            // кнопка, на которой началось нажатие
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest(".btn:not(:disabled)");
+  if (b) { pressedBtn = b; sfx.press(b.classList.contains("big")); }
+});
+document.addEventListener("pointerup", () => { if (pressedBtn) { sfx.release(pressedBtn.classList.contains("big")); pressedBtn = null; } });
+document.addEventListener("pointercancel", () => { pressedBtn = null; });
 $("toggle").onclick = () => timer ? stop() : start();
 $("calib").onclick = () => calibrator.start();
 $("clear").onclick = () => { log = []; clips.clear(); saveLog(); logView.render(); };
