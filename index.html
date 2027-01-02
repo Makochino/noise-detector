@@ -124,7 +124,7 @@ summary{cursor:pointer;color:#d8cfa8}
       <input id="thr" type="range" min="-90" max="0" step="1"></div>
     <div class="ctl"><span>Шум дольше <b><i id="winV"></i> с</b></span><input id="win" type="range" min="1" max="10" step="1"></div>
     <div class="ctl"><button id="calib" class="btn" disabled>Подобрать порог по фону (5 с)</button></div>
-    <details class="ctl"><summary>Наказания для колеса · <span id="pCnt"></span></summary>
+    <details id="punishMenu" class="ctl"><summary>Наказания для колеса · <span id="pCnt"></span></summary>
       <ul id="pList"></ul>
       <div class="step"><input id="pIn" class="txt" maxlength="40" placeholder="Новое наказание"><button id="pAdd" class="btn">Добавить</button></div>
     </details>
@@ -159,7 +159,11 @@ const CFG = {
   muteWheel: new URLSearchParams(location.search).has("nosound"),   // диагностика: адрес с ?nosound=1 отключает звук колеса
   recSegMs: 6000,          // длина одного кусочка записи; в запись попадает ~6–12 с до конца шума
   recBps: 24000,           // битрейт записи: мало данных, телефон не нагружается
-  assets: { limit: "assets/limit.mp3", wheel: "assets/wheel.mp3" },
+  assets: {                // все звуки прибора; имя = ключ для sfx.play / sfx.tap
+    limit: "assets/limit.mp3", wheel: "assets/wheel.mp3",
+    press: "assets/press.wav", release: "assets/release.wav",     // кнопки: нажатие и отпускание
+    open: "assets/open.wav", close: "assets/close.wav"            // меню-ящик: открыть и закрыть
+  },
   punishments: ["Помыть посуду", "Вынести мусор", "Купить всем чай", "20 приседаний", "Час тишины", "Приготовить ужин"]
 };
 
@@ -206,6 +210,13 @@ const sfx = {
       this.buffers[name] = await this.prime().decodeAudioData(data);
     } catch(e){ /* нет файла: сработает запасной сигнал */ }
   },
+  loadAll(){ if (this.loading) return; this.loading = true; Object.keys(CFG.assets).forEach(n => this.load(n, CFG.assets[n])); },
+  tap(name, rate = 1){                          // короткий звук интерфейса, не прерывает остальные; false, если ещё не загружен
+    const b = this.buffers[name]; if (!b) return false;
+    const c = this.prime(), s = c.createBufferSource();
+    s.buffer = b; s.playbackRate.value = rate * (0.97 + Math.random() * 0.06);    // чуть разный тон, как у живой кнопки
+    s.connect(c.destination); s.start(); return true;
+  },
   play(name){                                   // возвращает true, если звук сыгран
     const b = this.buffers[name]; if (!b) return false;
     this.stop();
@@ -214,8 +225,8 @@ const sfx = {
     return true;
   },
   stop(){ if (this.playing) { try { this.playing.stop(); } catch(e){} this.playing = null; } },
-  press(big){ this.hit(big ? CLICK.pressBig : CLICK.press); },          // «клац» при нажатии
-  release(big){ this.hit(big ? CLICK.releaseBig : CLICK.release); },    // «клик» при отпускании
+  press(big){ if (!this.tap("press", big ? 0.85 : 1)) this.hit(big ? CLICK.pressBig : CLICK.press); },          // «клац» при нажатии
+  release(big){ if (!this.tap("release", big ? 0.85 : 1)) this.hit(big ? CLICK.releaseBig : CLICK.release); },    // «клик» при отпускании
   hit(p){                                       // один механический удар из трёх слоёв; каждый раз чуть разный по тону и громкости
     const c = this.prime(), t = c.currentTime, v = p.vol * (0.9 + Math.random() * 0.2), k = 0.95 + Math.random() * 0.1;
     if (!this.noise) {
@@ -540,7 +551,7 @@ function resume(){                                // назад к циферб�
 async function start(){
   try { await mic.start(); }
   catch(e){ ui.running(false, "НЕТ ДОСТУПА К МИКРОФОНУ"); return; }
-  sfx.prime(); sfx.load("limit", CFG.assets.limit); sfx.load("wheel", CFG.assets.wheel);
+  sfx.prime();
   if (recorder.supported()) recorder.start(mic.stream);
   detector.reset(); wake.on(); state = "listening";
   timer = setInterval(tick, CFG.blockMs); ui.running(true);
@@ -554,6 +565,7 @@ function stop(){
 /* ----- привязка событий ----- */
 let pressedBtn = null;                            // кнопка, на которой началось нажатие
 document.addEventListener("pointerdown", e => {
+  sfx.loadAll();                                  // первый же тап запускает загрузку звуков
   const b = e.target.closest(".btn:not(:disabled)");
   if (b) { pressedBtn = b; sfx.press(b.classList.contains("big")); }
 });
@@ -567,6 +579,7 @@ $("thrIn").onchange = e => { if (e.target.value !== "") setThreshold(-Math.abs(+
 $("thrMinus").onclick = () => setThreshold(settings.threshold - 1);   // порог тише: −25 → −26
 $("thrPlus").onclick = () => setThreshold(settings.threshold + 1);    // порог громче: −25 → −24
 $("win").oninput = e => { settings.windowSec = +e.target.value; saveSettings(); detector.reset(); ui.settings(); };
+$("punishMenu").addEventListener("toggle", e => sfx.tap(e.target.open ? "open" : "close"));   // звук ящика
 $("spin").onclick = spin;
 $("resume").onclick = resume;
 $("playClip").onclick = () => playClips(clips.get(current.id) || []);
