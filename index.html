@@ -62,6 +62,7 @@ ul{list-style:none;margin:8px 0 0;padding:0;max-height:34vh;overflow:auto}
 li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px dashed #2a231766}
 .empty{border:0;color:#6b5f44}
 .view[hidden]{display:none}
+body.spinning::before{display:none}
 h1,.btn,legend,#verdict{font-family:"Russo One","IBM Plex Mono",sans-serif;font-weight:400}
 .wheelbox{position:relative;margin:6px 10px 0;border-radius:50%;box-shadow:0 8px 18px #000a}
 #wheelRot{transition:transform 10s cubic-bezier(.12,.62,.08,1);will-change:transform}
@@ -101,7 +102,7 @@ summary{cursor:pointer;color:#d8cfa8}
 
   <!-- ВИД 2: колесо наказаний (вместо циферблата после превышения) -->
   <div id="wheelView" class="view" hidden>
-    <div class="wheelbox"><i class="pointer"></i><div id="wheelRot"><svg id="wheel" viewBox="0 0 400 400"></svg></div></div>
+    <div class="wheelbox"><i class="pointer"></i><div id="wheelRot"><canvas id="wheel" width="800" height="800"></canvas></div></div>
     <p id="verdict">ЛИМИТ ПРЕВЫШЕН</p>
     <div class="btns">
       <button id="spin" class="btn">Крутить</button>
@@ -151,7 +152,8 @@ const CFG = {
   ratio: 0.7,              // доля громких измерений в окне, чтобы считать шумом
   cooldownMs: 10000,       // пауза после срабатывания
   dbMin: -80,              // левый край шкалы
-  spinMs: 10000,           // длительность вращения колеса (в CSS тоже 10s)
+  spinMs: 20000,           // длительность вращения колеса
+  spinTurns: 9,            // сколько полных оборотов делает колесо за это время
   recSegMs: 6000,          // длина одного кусочка записи; в запись попадает ~6–12 с до конца шума
   recBps: 24000,           // битрейт записи: мало данных, телефон не нагружается
   assets: { limit: "assets/limit.mp3", wheel: "assets/wheel.mp3" },
@@ -348,31 +350,45 @@ const meter = {
   }
 };
 
-/* ===== WHEEL: колесо в стиле логотипа Umbrella (белый + оранжевый) ===== */
+/* ===== WHEEL: колесо в стиле Umbrella (белый + оранжевый). Рисуется один раз на canvas,
+   потом крутится как готовая картинка: так вращение почти не нагружает телефон ===== */
 const wheel = {
   COLORS: ["#e8761e", "#efe6cf", "#b9541a"],     // оранжевый, белый, запасной для нечётного числа секторов
   build(items){
-    const n = items.length, seg = 360 / n, fs = n <= 6 ? 16 : n <= 10 ? 13 : 11;
-    let s = '<circle cx="200" cy="200" r="196" fill="#1a1813"/>';
+    const cv = $("wheel"), ctx = cv.getContext("2d"), n = items.length, seg = Math.PI * 2 / n;
+    const base = n <= 6 ? 16 : n <= 10 ? 13 : 11;
+    ctx.setTransform(cv.width / 400, 0, 0, cv.height / 400, 0, 0);          // рисуем в координатах 400×400
+    ctx.clearRect(0, 0, 400, 400);
+    ctx.translate(200, 200);                                                 // центр колеса = (0, 0)
+    ctx.fillStyle = "#1a1813"; ctx.beginPath(); ctx.arc(0, 0, 196, 0, Math.PI * 2); ctx.fill();
     items.forEach((text, i) => {
-      const p = pt(i * seg, 186, 200, 200), q = pt((i + 1) * seg, 186, 200, 200);
-      const color = (n % 2 && i === n - 1) ? this.COLORS[2] : this.COLORS[i % 2];
-      s += '<path d="M200 200L' + p[0].toFixed(1) + " " + p[1].toFixed(1) + "A186 186 0 0 1 " + q[0].toFixed(1) + " " + q[1].toFixed(1) + 'Z" fill="' + color + '" stroke="#1a1813" stroke-width="3"/>';
-      const label = text.length > 18 ? text.slice(0, 17) + "…" : text;
-      const size = Math.min(fs, 112 / (label.length * 0.62));   // текст не должен выходить за край колеса
-      const safe = label.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-      s += '<text transform="rotate(' + ((i + 0.5) * seg - 90) + ' 200 200)" x="56" y="' + (size / 3) + '" font-family="IBM Plex Mono,monospace" font-size="' + size.toFixed(1) + '" fill="#1a1813">' + safe + "</text>";
+      const a0 = i * seg - Math.PI / 2, a1 = a0 + seg;                       // отсчёт от верха по часовой
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 186, a0, a1); ctx.closePath();
+      ctx.fillStyle = (n % 2 && i === n - 1) ? this.COLORS[2] : this.COLORS[i % 2];
+      ctx.fill(); ctx.strokeStyle = "#1a1813"; ctx.lineWidth = 3; ctx.stroke();
+      this.label(ctx, text, a0 + seg / 2, base);
     });
-    s += '<circle cx="200" cy="200" r="40" fill="#1a1813" stroke="#efe6cf" stroke-width="5"/><circle cx="200" cy="200" r="20" fill="#e8761e"/>';
-    $("wheel").innerHTML = s;
+    ctx.fillStyle = "#1a1813"; ctx.strokeStyle = "#efe6cf"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e8761e"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
   },
-  spin(items){                                   // крутит колесо spinMs и возвращает выпавший индекс
+  label(ctx, text, angle, base){                  // надпись вдоль радиуса; размер подгоняется, чтобы не выйти за край
+    const label = text.length > 18 ? text.slice(0, 17) + "…" : text;
+    let size = base;
+    const font = () => ctx.font = size + 'px "IBM Plex Mono", monospace';
+    font();
+    while (ctx.measureText(label).width > 112 && size > 8) { size -= 0.5; font(); }
+    ctx.save(); ctx.rotate(angle); ctx.fillStyle = "#1a1813"; ctx.textBaseline = "middle";
+    ctx.fillText(label, 56, 0); ctx.restore();
+  },
+  spin(items){                                    // крутит колесо spinMs и возвращает выпавший индекс
     const n = items.length, seg = 360 / n, i = Math.floor(Math.random() * n), rot = $("wheelRot");
     const jitter = (Math.random() - 0.5) * seg * 0.6;
     rot.style.transition = "none"; rot.style.transform = "rotate(0deg)"; void rot.offsetWidth;
+    document.body.classList.add("spinning");      // на время вращения отключаем лишние эффекты
     rot.style.transition = "transform " + CFG.spinMs + "ms cubic-bezier(.12,.62,.08,1)";
-    rot.style.transform = "rotate(" + (360 * 6 + 360 - (i + 0.5) * seg + jitter) + "deg)";
-    return new Promise(res => setTimeout(() => res(i), CFG.spinMs + 300));
+    rot.style.transform = "rotate(" + (360 * CFG.spinTurns + 360 - (i + 0.5) * seg + jitter) + "deg)";
+    return new Promise(res => setTimeout(() => { document.body.classList.remove("spinning"); res(i); }, CFG.spinMs + 300));
   }
 };
 
@@ -514,6 +530,7 @@ document.addEventListener("visibilitychange", () => { if (timer && document.visi
 
 /* ----- первый показ ----- */
 meter.build(); meter.loop(); ui.settings(); punish.render(); wheel.build(settings.punishments); logView.render();
+document.fonts.ready.then(() => wheel.build(settings.punishments));   // перерисовка, когда загрузился шрифт
 </script>
 </body>
 </html>
